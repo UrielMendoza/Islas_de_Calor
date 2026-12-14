@@ -10,3 +10,4 @@ data/*.zip
 
 # capturas para el artículo (se regeneran con ?cap=…; no se versionan)
 docs/articulo/capturas/
+*.aux.xml

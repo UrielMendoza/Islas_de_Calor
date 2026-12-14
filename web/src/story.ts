@@ -138,17 +138,17 @@ export const CHAPTERS: Chapter[] = [
     card: { kind: "sitio", id: "abasto" },
   },
   {
-    id: "vallejo",
-    kicker: "Techos de lámina",
-    title: "Zona industrial Vallejo",
+    id: "corredor",
+    kicker: "Corredor industrial",
+    title: "La línea cálida del norte: Tlalnepantla–Vallejo",
     body: [
-      "Las **bodegas industriales** del norte repiten el patrón. Las cubiertas metálicas de baja emisividad y sin sombra elevan la LST varios grados sobre la media urbana.",
-      "Este caso ilustra por qué la LST sola no basta. Una nave industrial puede estar muy caliente en superficie, pero el disconfort de la población depende también de la humedad del aire y de quién vive ahí.",
+      "En el norte de la ciudad se distingue una **línea cálida** que baja de Tlalnepantla a la zona industrial de Vallejo. Es el **corredor industrial**: naves con techo de lámina, patios de maniobra y vías férreas, con muy poca vegetación.",
+      "La franja es más cálida que la media urbana y que los barrios que la flanquean, y concentra efecto de isla de calor fuerte o mayor. Se reconoce igual en la LST, en el UTFVI y en el DI.",
     ],
-    sitio: "vallejo",
-    camera: { zoom: 13.8, pitch: 55, bearing: -15 },
+    sitio: "corredor_norte",
+    camera: { zoom: 12.4, pitch: 50, bearing: -25 },
     layers: SITIO("lst"),
-    card: { kind: "sitio", id: "vallejo" },
+    card: { kind: "sitio", id: "corredor_norte" },
   },
   {
     id: "estrella",
@@ -190,10 +190,11 @@ export const CHAPTERS: Chapter[] = [
   },
   {
     id: "bj",
-    kicker: "Sin estrés térmico",
+    kicker: "Zona de amortiguamiento",
     title: "Benito Juárez y Coyoacán",
     body: [
       "La clase **sin efecto** (UTFVI < 0) domina cerca de las sierras y se extiende hacia el noreste hasta **Benito Juárez y Coyoacán**. En estas colonias consolidadas, el arbolado de calles y camellones mantiene la superficie por debajo de la media urbana.",
+      "Entre los focos calientes del oriente y del norte, estas alcaldías del centro funcionan como **zonas de amortiguamiento** térmico.",
     ],
     sitio: "bj_coyoacan",
     camera: { zoom: 12.6, pitch: 45, bearing: -10 },

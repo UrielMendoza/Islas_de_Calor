@@ -45,12 +45,13 @@ from PIL import Image
 from pyproj import Transformer
 from rasterio.features import rasterize
 from rasterio.warp import Resampling, reproject
-from shapely.geometry import Point, box, mapping
+from shapely.geometry import LineString, Point, box, mapping
 from shapely.ops import unary_union
 
 ROOT = Path(__file__).resolve().parents[1]
 RASTER = ROOT / "data" / "LST_SMW_2022_urb.tif"
 GEE = ROOT / "data" / "gee"
+DER = ROOT / "data" / "derivados"   # UTFVI y DI continuos (GeoTIFF) para QGIS
 ERA5 = ROOT / "data" / "era5land" / "hr_2022_primavera_18utc.csv"
 AOI = ROOT / "data" / "aoi"
 VEC = ROOT / "data" / "vector"
@@ -83,10 +84,12 @@ LST_PALETA = ["#0000ff", "#04824b", "#ffff00", "#ffae00", "#ff0000"]  # código 
 SITIOS = [
     dict(id="aeropuerto", nombre="Aeropuerto Internacional", lon=-99.072, lat=19.436, r=1500, tipo="antrópico"),
     dict(id="abasto", nombre="Central de Abasto", lon=-99.091, lat=19.372, r=900, tipo="antrópico"),
-    dict(id="vallejo", nombre="Zona industrial Vallejo", lon=-99.160, lat=19.492, r=1100, tipo="antrópico"),
+    # corredor industrial del norte: franja de 1.2 km sobre el eje Tlalnepantla–Vallejo (más cálida que sus lados)
+    dict(id="corredor_norte", nombre="Corredor industrial Tlalnepantla–Vallejo", lon=-99.1825, lat=19.519, r=600, tipo="antrópico",
+         linea=[(-99.205, 19.560), (-99.160, 19.478)]),
     dict(id="estrella", nombre="Cerro de la Estrella", lon=-99.088, lat=19.342, r=1200, tipo="natural"),
     dict(id="catarina", nombre="Sierra de Santa Catarina", lon=-99.025, lat=19.322, r=1500, tipo="natural"),
-    dict(id="bj_coyoacan", nombre="Benito Juárez · Coyoacán", lon=-99.163, lat=19.357, r=2000, tipo="sin estrés"),
+    dict(id="bj_coyoacan", nombre="Benito Juárez · Coyoacán", lon=-99.163, lat=19.357, r=2000, tipo="amortiguamiento"),
     dict(id="chapultepec", nombre="Bosque de Chapultepec", lon=-99.193, lat=19.418, r=1300, tipo="sin estrés"),
     dict(id="iztacalco", nombre="Iztacalco · franja de transición", lon=-99.105, lat=19.395, r=1500, tipo="transición"),
     dict(id="ecatepec", nombre="Ecatepec", lon=-99.050, lat=19.600, r=2000, tipo="sin estrés"),
@@ -194,6 +197,13 @@ def main() -> None:
         di = lst - 0.55 * (1 - 0.01 * hr) * (lst - 14.5)
         fuentes["DI"] = "calculado: LST − 0.55·(1 − 0.01·HR)·(LST − 14.5)"
     di[~valid] = np.nan
+
+    # rásteres continuos para QGIS / mapa estático / paquete de la revista
+    DER.mkdir(parents=True, exist_ok=True)
+    prof = dict(driver="GTiff", height=H, width=W, count=1, dtype="float32", crs=crs, transform=tr, nodata=np.nan, compress="deflate", predictor=3)
+    for nombre, arr in (("UTFVI_2022.tif", np.where(valid, utfvi, np.nan)), ("DI_2022.tif", di)):
+        with rasterio.open(DER / nombre, "w", **prof) as dst:
+            dst.write(arr.astype("float32"), 1)
     dcls = classes(di, DI_UMBRALES)
     dv = di[valid]
     print(f"LST media {v.mean():.2f} °C · UTFVI umbrales °C {umbrales_c} · DI {np.nanmin(dv):.1f}–{np.nanmax(dv):.1f}")
@@ -301,8 +311,12 @@ def main() -> None:
     # ---------- sitios del artículo
     feats = []
     for z in SITIOS:
-        cx, cy = to_utm.transform(z["lon"], z["lat"])
-        circ = gpd.GeoSeries([Point(cx, cy).buffer(z["r"], 48)], crs=UTM).to_crs(4326).iloc[0]
+        if "linea" in z:  # franja alrededor de un eje
+            eje = LineString([to_utm.transform(x, y) for x, y in z["linea"]])
+            circ = gpd.GeoSeries([eje.buffer(z["r"], 24)], crs=UTM).to_crs(4326).iloc[0]
+        else:
+            cx, cy = to_utm.transform(z["lon"], z["lat"])
+            circ = gpd.GeoSeries([Point(cx, cy).buffer(z["r"], 48)], crs=UTM).to_crs(4326).iloc[0]
         m = rasterize([(circ, 1)], out_shape=(H, W), transform=tr, fill=0, dtype="uint8").astype(bool)
         s = stats(m)
         feats.append(dict(type="Feature", geometry=round_coords(circ), properties=dict(id=z["id"], nombre=z["nombre"], tipo=z["tipo"], lon=z["lon"], lat=z["lat"], **s)))
