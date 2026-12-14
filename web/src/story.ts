@@ -1,241 +1,292 @@
-import type { Camera, LayerState } from "./types";
+import type { LayerState } from "./types";
 
 /**
- * RECORRIDO NARRATIVO
+ * RECORRIDO NARRATIVO (v0.2, alineado con el borrador del artículo para Terra Digitalis)
  * ------------------------------------------------------------------
  * Cada capítulo define: cámara, capas visibles y texto.
- * Los textos son BORRADORES escritos a partir de las estadísticas
- * calculadas por scripts/prepare_data.py; deben revisarlos los autores.
- * Las cifras de las tarjetas se leen de los datos (no están escritas a mano).
+ * Los textos son BORRADORES a partir del artículo y de las estadísticas que calcula
+ * scripts/prepare_data.py; deben revisarlos los autores. Las cifras de las tarjetas
+ * se leen de los datos (no están escritas a mano).
  *
- * Sintaxis de texto: **negritas** y párrafos como elementos del arreglo.
+ * Sintaxis de texto: **negritas**, *cursivas* y párrafos como elementos del arreglo.
+ * La cámara puede apuntar a un sitio (`sitio`), que aporta el centro.
  */
 
 export type Card =
   | { kind: "total" }
-  | { kind: "zonas" }
+  | { kind: "area" }
+  | { kind: "lst" }
   | { kind: "utfvi" }
-  | { kind: "gradiente" }
-  | { kind: "malla" }
-  | { kind: "zona"; id: string }
+  | { kind: "di" }
+  | { kind: "cruce" }
+  | { kind: "unidades" }
+  | { kind: "sitio"; id: string }
   | { kind: "cierre" };
+
+export interface ChapterCamera {
+  center?: [number, number];
+  zoom: number;
+  pitch: number;
+  bearing: number;
+}
 
 export interface Chapter {
   id: string;
   kicker: string;
   title: string;
   body: string[];
-  camera: Camera;
+  camera: ChapterCamera;
+  /** Sitio de interés que se resalta y del que se toma el centro de la cámara. */
+  sitio?: string;
   layers: Partial<LayerState>;
   card?: Card;
-  focusZona?: string;
-  /** Temperatura representativa para el riel termométrico (se toma de los datos si se omite). */
-  tempKey?: string;
+  /** Variable que da color al punto del riel. */
+  rail?: "lst" | "di";
 }
 
 const BASE: Partial<LayerState> = {
   thermal: "lst",
+  compare: null,
   malla: false,
   edificios: false,
-  alcaldias: true,
-  zonasTinte: false,
-  periferia: true,
+  urbano: true,
+  periurbano: false,
+  rural: false,
+  alcaldias: false,
+  unidades: false,
+  densidad: false,
   sc: false,
-  transicion: false,
-  zonas: false,
+  humedad: false,
+  sitios: false,
   verde: false,
+  relieve: false,
 };
 
-const ZONA_LAYERS: Partial<LayerState> = { ...BASE, thermal: "lst", sc: true, transicion: true, zonas: true, alcaldias: false, periferia: false, edificios: true, edificiosColor: "temperatura" };
+const SITIO = (thermal: LayerState["thermal"], extra: Partial<LayerState> = {}): Partial<LayerState> => ({
+  ...BASE,
+  thermal,
+  sitios: true,
+  edificios: true,
+  edificiosColor: "temperatura",
+  ...extra,
+});
+
+const FULL = { center: [-99.12, 19.43] as [number, number], zoom: 10, pitch: 0, bearing: 0 };
 
 export const CHAPTERS: Chapter[] = [
   {
     id: "intro",
-    kicker: "Valle de México · Landsat 2022",
-    title: "Una ciudad que no se calienta por igual",
+    kicker: "ZMVM · primavera 2022",
+    title: "Tres mapas del calor urbano que no dicen lo mismo",
     body: [
-      "Este atlas muestra la **temperatura superficial (LST)** de la Ciudad de México y de su periferia conurbada, a partir de imágenes Landsat de 2022 procesadas con el método *Statistical Mono-Window*. Cada píxel mide unos 30 m.",
-      "La pregunta del proyecto es residencial: **¿cambia la elección de dónde vivir cuando un hogar puede consultar este mapa?** Antes de modelar esas decisiones, conviene entender dónde se concentra el calor y, sobre todo, qué ocurre en el borde donde la ciudad se encuentra con sus áreas naturales.",
+      "Es habitual leer un mapa de **temperatura superficial (LST)** como si fuera un mapa de **isla de calor** o de **riesgo para la población**. No lo es. El rojo de un mapa de LST indica superficies calientes, que no son necesariamente urbanas ni necesariamente nocivas para quien vive ahí.",
+      "Este visor acompaña el artículo y pone lado a lado las tres variables con las que se hizo el análisis de la Zona Metropolitana del Valle de México: la **LST** (Landsat 8, método *Statistical Mono-Window*), el índice de **campo térmico UTFVI**, que mide el efecto de isla de calor, y el **índice de disconfort DI** de Thom, que añade la humedad del aire.",
     ],
-    camera: { center: [-99.13, 19.44], zoom: 9.7, pitch: 0, bearing: 0 },
+    camera: FULL,
     layers: { ...BASE },
     card: { kind: "total" },
   },
   {
-    id: "zonas",
-    kicker: "Unidades de análisis",
-    title: "Cinco zonas y una periferia",
+    id: "area",
+    kicker: "Área de estudio",
+    title: "Sólo el núcleo urbano",
     body: [
-      "Las 16 alcaldías se agrupan en **cinco zonas** (norte, centro, poniente, oriente y sur), como en la propuesta. Los municipios conurbados del Estado de México que cubre el ráster forman la **periferia metropolitana**.",
-      "El contraste es inmediato: el **oriente** (Iztapalapa y Tláhuac) es la zona más caliente, mientras que el **poniente**, con barrancas y laderas boscosas, es la más fresca.",
+      "El área urbana se delimitó con un **enfoque multicriterio** a partir de las localidades urbanas del Censo 2020. Las zonas **periurbanas** y **rurales** se trazaron, pero se **excluyeron del análisis**.",
+      "La razón es metodológica. En suelo desnudo, en tierras de cultivo en barbecho y en pastizales secos, la LST de primavera alcanza valores tan altos como los del asfalto. Incluirlas generaría **falsos positivos** de isla de calor, porque se marcarían como «calor urbano» superficies que no lo son.",
     ],
-    camera: { center: [-99.14, 19.39], zoom: 10.1, pitch: 35, bearing: -12 },
-    layers: { ...BASE, thermal: "none", zonasTinte: true },
-    card: { kind: "zonas" },
+    camera: { center: [-99.1, 19.5], zoom: 9.1, pitch: 0, bearing: 0 },
+    layers: { ...BASE, thermal: "none", periurbano: true, rural: true },
+    card: { kind: "area" },
+  },
+  {
+    id: "lst",
+    kicker: "Variable 1 · LST",
+    title: "La temperatura de la superficie",
+    body: [
+      "La LST es la mediana de las escenas Landsat 8 (Colección 2, nivel 2) **sin nubes** entre el 21 de marzo y el 21 de junio de 2022, con la emisividad estimada a partir del NDVI. El rango va de unos 12 °C a 45 °C.",
+      "Los valores más altos aparecen en **bodegas con techos de lámina** del norte y el oriente, en **canchas de pasto sintético** y en **parques con suelo desnudo**. Los más bajos, en las zonas arboladas y en las laderas del poniente.",
+    ],
+    camera: FULL,
+    layers: { ...BASE, unidades: true },
+    card: { kind: "lst" },
+  },
+  {
+    id: "aeropuerto",
+    kicker: "Punto caliente antrópico",
+    title: "Aeropuerto Internacional",
+    body: [
+      "Es el foco de calor antrópico más grande del área de estudio. Concentra pistas, plataformas de concreto y grandes cubiertas metálicas, con muy poca vegetación.",
+      "Aquí coinciden las tres variables: LST alta, efecto de isla de calor de **fuerte a extremo** y un disconfort que alcanza a **la mayoría de la población**.",
+    ],
+    sitio: "aeropuerto",
+    camera: { zoom: 13.3, pitch: 55, bearing: -25 },
+    layers: SITIO("lst"),
+    card: { kind: "sitio", id: "aeropuerto" },
+    rail: "lst",
+  },
+  {
+    id: "abasto",
+    kicker: "Punto caliente antrópico",
+    title: "Central de Abasto",
+    body: [
+      "Es el segundo gran foco antrópico. La Central de Abasto es una retícula de naves con techo de lámina, patios de maniobra y estacionamientos.",
+      "Los edificios del mapa se colorean con la LST del píxel que ocupan. Las naves comerciales destacan sobre el tejido habitacional que las rodea.",
+    ],
+    sitio: "abasto",
+    camera: { zoom: 14.2, pitch: 58, bearing: 20 },
+    layers: SITIO("lst"),
+    card: { kind: "sitio", id: "abasto" },
+  },
+  {
+    id: "vallejo",
+    kicker: "Techos de lámina",
+    title: "Zona industrial Vallejo",
+    body: [
+      "Las **bodegas industriales** del norte repiten el patrón. Las cubiertas metálicas de baja emisividad y sin sombra elevan la LST varios grados sobre la media urbana.",
+      "Este caso ilustra por qué la LST sola no basta. Una nave industrial puede estar muy caliente en superficie, pero el disconfort de la población depende también de la humedad del aire y de quién vive ahí.",
+    ],
+    sitio: "vallejo",
+    camera: { zoom: 13.8, pitch: 55, bearing: -15 },
+    layers: SITIO("lst"),
+    card: { kind: "sitio", id: "vallejo" },
+  },
+  {
+    id: "estrella",
+    kicker: "Punto caliente natural",
+    title: "Bordes del Cerro de la Estrella",
+    body: [
+      "No todo el calor es urbano. En el borde del Cerro de la Estrella, las laderas con **pastizal seco y suelo expuesto** alcanzan temperaturas superficiales comparables a las de la ciudad que lo rodea.",
+      "Son **puntos calientes de origen natural**. Por eso conviene separar la LST del efecto de isla de calor.",
+    ],
+    sitio: "estrella",
+    camera: { zoom: 13.4, pitch: 60, bearing: 35 },
+    layers: SITIO("lst", { relieve: true, edificios: false }),
+    card: { kind: "sitio", id: "estrella" },
+  },
+  {
+    id: "catarina",
+    kicker: "Punto caliente natural",
+    title: "Sierra de Santa Catarina",
+    body: [
+      "La Sierra de Santa Catarina repite el patrón a mayor escala. Sus conos volcánicos tienen poca vegetación en primavera y quedan rodeados por la urbanización densa de Iztapalapa y Tláhuac.",
+      "Con el relieve activado se aprecia que la sierra queda fuera del núcleo urbano. Los valores altos aparecen en el contacto entre la ladera y la urbanización.",
+    ],
+    sitio: "catarina",
+    camera: { zoom: 12.6, pitch: 62, bearing: -30 },
+    layers: SITIO("lst", { relieve: true, edificios: false }),
+    card: { kind: "sitio", id: "catarina" },
   },
   {
     id: "utfvi",
-    kicker: "El índice",
-    title: "UTFVI: cuánto se aleja cada lugar de la media urbana",
+    kicker: "Variable 2 · UTFVI",
+    title: "El efecto de isla de calor",
     body: [
-      "El **Índice de Variación del Campo Térmico Urbano (UTFVI)** compara la temperatura de cada píxel con la media de toda la mancha urbana: UTFVI = (LST − T̄) / T̄, en kelvin. Es la base del índice de disconfort térmico que usa el proyecto.",
-      "Con los umbrales del código del equipo se obtienen seis clases ecológicas, de **Inexistente** (más fresco que la media) a **Severo**. Las clases Fuerte y Severo marcan las islas de calor propiamente dichas.",
+      "El **índice de varianza del campo térmico urbano (UTFVI)** compara cada píxel con la temperatura media del área urbana: *UTFVI = (LST − LST media) / LST media*, con temperaturas en kelvin. El signo indica si el píxel está por encima o por debajo de la media; la magnitud, cuánto.",
+      "Se clasifica en seis clases según Sobrino e Irakulis (2020). Cada clase tiene un nivel de **efecto de isla de calor** y una **calidad ecológica** asociada. Como el índice es relativo a la media, un píxel puede tener una LST alta y, aun así, **no tener efecto de isla de calor**.",
     ],
-    camera: { center: [-99.12, 19.42], zoom: 10.3, pitch: 0, bearing: 0 },
-    layers: { ...BASE, thermal: "utfvi" },
+    camera: FULL,
+    layers: { ...BASE, thermal: "utfvi", sitios: true },
     card: { kind: "utfvi" },
   },
   {
-    id: "transicion",
+    id: "bj",
+    kicker: "Sin estrés térmico",
+    title: "Benito Juárez y Coyoacán",
+    body: [
+      "La clase **sin efecto** (UTFVI < 0) domina cerca de las sierras y se extiende hacia el noreste hasta **Benito Juárez y Coyoacán**. En estas colonias consolidadas, el arbolado de calles y camellones mantiene la superficie por debajo de la media urbana.",
+    ],
+    sitio: "bj_coyoacan",
+    camera: { zoom: 12.6, pitch: 45, bearing: -10 },
+    layers: SITIO("utfvi"),
+    card: { kind: "sitio", id: "bj_coyoacan" },
+    rail: "lst",
+  },
+  {
+    id: "chapultepec",
+    kicker: "Sin estrés térmico",
+    title: "Bosque de Chapultepec",
+    body: [
+      "Los grandes parques arbolados son las **islas frescas** más claras del mapa. En el Bosque de Chapultepec casi toda la superficie queda en la clase sin efecto, con condición ecológica óptima.",
+    ],
+    sitio: "chapultepec",
+    camera: { zoom: 13.4, pitch: 55, bearing: 15 },
+    layers: SITIO("utfvi", { verde: true }),
+    card: { kind: "sitio", id: "chapultepec" },
+  },
+  {
+    id: "iztacalco",
     kicker: "Franja de transición",
-    title: "Donde la ciudad toca el bosque",
+    title: "Una banda noroeste–sureste",
     body: [
-      "La línea verde punteada es el límite oficial del **Suelo de Conservación** de la CDMX. A ambos lados se marca una franja de 1 km: hacia fuera, el **borde urbano** (amarillo); hacia dentro, la **urbanización que ya ocupa suelo de conservación** (verde claro).",
-      "El perfil es contundente: la temperatura **sube con rapidez en el primer kilómetro** fuera del límite y después se estabiliza. La franja de transición funciona como un amortiguador térmico, y por eso es también donde la presión urbana tiene más consecuencias.",
+      "Entre las zonas sin efecto y los focos calientes aparece una **franja de transición** de efecto débil a moderado, orientada de **noroeste a sureste**. Abarca **Cuauhtémoc, Iztacalco, Xochimilco** y parte de **Iztapalapa**.",
+      "Es el borde térmico interno de la ciudad. Aquí, pequeños cambios de cobertura, como perder arbolado o sumar techos metálicos, pueden mover un barrio de clase.",
     ],
-    camera: { center: [-99.17, 19.29], zoom: 10.9, pitch: 50, bearing: 20 },
-    layers: { ...BASE, thermal: "lst", sc: true, transicion: true, periferia: false },
-    card: { kind: "gradiente" },
+    sitio: "iztacalco",
+    camera: { center: [-99.1, 19.37], zoom: 11.3, pitch: 40, bearing: -35 },
+    layers: SITIO("utfvi", { edificios: false, unidades: true }),
+    card: { kind: "sitio", id: "iztacalco" },
   },
   {
-    id: "malla",
-    kicker: "Unidad del experimento",
-    title: "La malla de 500 m en tres dimensiones",
+    id: "ecatepec",
+    kicker: "Sin estrés térmico, disperso",
+    title: "Gustavo A. Madero y Ecatepec",
     body: [
-      "La propuesta trabaja con una **malla regular de 500 m** que reúne todas las capas del modelo AHP: renta, conectividad, seguridad, vegetación, servicios y calor. Aquí cada celda se eleva según su temperatura media y se colorea según su clase.",
-      "El relieve térmico deja ver la **meseta caliente del oriente** y los valles fríos del poniente y el sur. En el modelo esta superficie se convertirá en h(z), la conveniencia térmica de cada zona.",
+      "En el norte, la clase sin efecto aparece **dispersa** en Gustavo A. Madero y Ecatepec. Son manchas pequeñas, rodeadas de tejido más caliente.",
     ],
-    camera: { center: [-99.1, 19.36], zoom: 10.4, pitch: 62, bearing: -28 },
-    layers: { ...BASE, thermal: "none", malla: true, alcaldias: false, periferia: false },
-    card: { kind: "malla" },
+    sitio: "ecatepec",
+    camera: { zoom: 12.4, pitch: 45, bearing: 10 },
+    layers: SITIO("utfvi", { edificios: false }),
+    card: { kind: "sitio", id: "ecatepec" },
   },
   {
-    id: "z-guadalupe",
-    kicker: "Transición · norte",
-    title: "Sierra de Guadalupe y Cuautepec",
+    id: "di",
+    kicker: "Variable 3 · DI",
+    title: "El disconfort de la población",
     body: [
-      "En el norte, los barrios de Cuautepec suben por las laderas hasta tocar el área natural de la Sierra de Guadalupe. La zona queda **unos dos grados por debajo de la media metropolitana**, gracias a la altitud y a la vegetación de la sierra.",
-      "Como en el resto del borde, la temperatura sube a medida que las manzanas se alejan del límite y bajan hacia el valle. **Proteger el borde forestal también es proteger el confort térmico de estos barrios.**",
+      "El **índice de disconfort de Thom (DI)** combina la temperatura con la **humedad relativa (HR)**: *DI = T − 0.55 · (1 − 0.01 · HR) · (T − 14.5)*. Aquí T es la LST y la HR proviene de **ERA5-Land**, a las 18 UTC (12 h local), con la mediana de abril a junio de 2022.",
+      "Las celdas de HR, de unos 9 km, se muestran sobre el mapa. Como la primavera del valle es seca, la HR corrige poco la temperatura y el DI conserva el patrón espacial de la LST. Lo que cambia es la lectura: el DI se interpreta en **clases de efecto sobre la población**.",
     ],
-    camera: { center: [-99.14, 19.552], zoom: 14, pitch: 60, bearing: -20 },
-    layers: ZONA_LAYERS,
-    card: { kind: "zona", id: "guadalupe" },
-    focusZona: "guadalupe",
+    camera: { ...FULL, zoom: 9.8 },
+    layers: { ...BASE, thermal: "di", humedad: true },
+    card: { kind: "di" },
+    rail: "di",
   },
   {
-    id: "z-poniente",
-    kicker: "Transición · poniente",
-    title: "Barrancas del poniente",
+    id: "cruce",
+    kicker: "Comparación",
+    title: "Sin isla de calor no significa sin disconfort",
     body: [
-      "Las barrancas de Álvaro Obregón y Cuajimalpa se meten como **corredores frescos** dentro de la ciudad. Con una media cercana a 29 °C, esta es una de las zonas más frescas del área urbana.",
-      "La mancha urbana se adapta a la topografía: los conjuntos de Santa Fe en las mesetas se calientan, mientras que los cauces arbolados conservan temperaturas propias del suelo natural.",
+      "Arrastre el divisor para comparar el **UTFVI** (izquierda) con el **DI** (derecha). La matriz cruza ambas clasificaciones píxel a píxel.",
+      "El hallazgo central es que una buena parte del área **sin efecto de isla de calor** está en la clase de DI en la que **más del 50 % de la población siente disconfort**. El UTFVI es relativo a la media urbana; el DI se lee en valores absolutos. Por eso un mapa de isla de calor no sustituye a uno de disconfort.",
     ],
-    camera: { center: [-99.262, 19.362], zoom: 14, pitch: 62, bearing: 35 },
-    layers: ZONA_LAYERS,
-    card: { kind: "zona", id: "poniente" },
-    focusZona: "poniente",
+    camera: { center: [-99.12, 19.4], zoom: 10.6, pitch: 0, bearing: 0 },
+    layers: { ...BASE, thermal: "utfvi", compare: "di" },
+    card: { kind: "cruce" },
+    rail: "di",
   },
   {
-    id: "z-ajusco",
-    kicker: "Transición · sur",
-    title: "Ajusco medio: urbanización dentro del suelo de conservación",
+    id: "unidades",
+    kicker: "Síntesis por localidad",
+    title: "Dónde coinciden calor, isla de calor y población",
     body: [
-      "Buena parte de esta zona está **dentro** del Suelo de Conservación. Es la más fresca del recorrido, casi cinco grados por debajo de la media.",
-      "Aquí aparece la tensión central del proyecto (hipótesis H3): las zonas térmicamente más confortables suelen coincidir con **crecimiento irregular sobre suelo forestal**. Un mapa de calor podría empujar la demanda justo hacia donde la ciudad no debería crecer.",
+      "La malla de 500 m en 3D resume el DI: la altura y el color crecen con el disconfort. Las localidades urbanas del oriente, como Venustiano Carranza, Nezahualcóyotl e Iztapalapa, combinan la mayor proporción de área con efecto de isla de calor fuerte o mayor y **alta densidad de población**.",
+      "Haga clic en cualquier localidad para ver su ficha con las tres variables y su población (Censo 2020).",
     ],
-    camera: { center: [-99.205, 19.262], zoom: 14, pitch: 60, bearing: -40 },
-    layers: ZONA_LAYERS,
-    card: { kind: "zona", id: "ajusco" },
-    focusZona: "ajusco",
-  },
-  {
-    id: "z-xochimilco",
-    kicker: "Transición · sur",
-    title: "Xochimilco: el borde chinampero",
-    body: [
-      "La zona lacustre de Xochimilco y sus canales enfrían el contacto entre la ciudad y la zona chinampera. Aunque el tejido urbano es denso, la temperatura queda **cerca de dos grados por debajo de la media**.",
-      "Es una transición distinta, en la que el agua cumple el papel que el bosque cumple en otras zonas. Su permanencia depende de que la mancha urbana no siga avanzando sobre los humedales.",
-    ],
-    camera: { center: [-99.105, 19.262], zoom: 14, pitch: 58, bearing: 15 },
-    layers: ZONA_LAYERS,
-    card: { kind: "zona", id: "xochimilco" },
-    focusZona: "xochimilco",
-  },
-  {
-    id: "z-catarina",
-    kicker: "Transición · oriente",
-    title: "Sierra de Santa Catarina: no toda transición es fresca",
-    body: [
-      "A diferencia de las sierras boscosas, Santa Catarina es un conjunto volcánico **con poca vegetación**. Su borde urbano queda **por encima de la media metropolitana** y registra los porcentajes de clases Fuerte y Severo más altos entre las zonas de transición.",
-      "Esto matiza la lectura: estar junto a un área natural no garantiza confort térmico. Lo que lo determina es **el tipo de cobertura** (bosque, matorral, roca o suelo desnudo).",
-    ],
-    camera: { center: [-99.025, 19.322], zoom: 14, pitch: 60, bearing: 60 },
-    layers: ZONA_LAYERS,
-    card: { kind: "zona", id: "catarina" },
-    focusZona: "catarina",
-  },
-  {
-    id: "z-chapultepec",
-    kicker: "Contraste intraurbano",
-    title: "Chapultepec: una isla fresca en el centro",
-    body: [
-      "Lejos de cualquier borde natural, el Bosque de Chapultepec baja la temperatura **más de tres grados** respecto a la media. Es la prueba de que el arbolado urbano consolidado reproduce, a escala de barrio, el efecto de la franja de transición.",
-      "Para el modelo AHP, este contraste muestra que **la variable térmica no es redundante con la distancia al borde**: también depende de la vegetación interior.",
-    ],
-    camera: { center: [-99.193, 19.418], zoom: 14, pitch: 60, bearing: -10 },
-    layers: ZONA_LAYERS,
-    card: { kind: "zona", id: "chapultepec" },
-    focusZona: "chapultepec",
-  },
-  {
-    id: "z-aeropuerto",
-    kicker: "Contraste · núcleo caliente",
-    title: "Aeropuerto y ex vaso de Texcoco",
-    body: [
-      "El polo más caliente del mapa. Las pistas, las grandes superficies selladas y los suelos salinos desnudos del antiguo lago llevan la temperatura **más de cinco grados por encima** de la media, y **cerca de la mitad del área** queda en las clases Fuerte o Severo.",
-      "No es una zona residencial, pero calienta su entorno: las colonias vecinas de Venustiano Carranza y Nezahualcóyotl heredan parte de ese calor.",
-    ],
-    camera: { center: [-99.075, 19.436], zoom: 12.8, pitch: 55, bearing: 25 },
-    layers: { ...ZONA_LAYERS, thermal: "utfvi" },
-    card: { kind: "zona", id: "aeropuerto" },
-    focusZona: "aeropuerto",
-  },
-  {
-    id: "z-neza",
-    kicker: "Periferia · oriente",
-    title: "Nezahualcóyotl: calor homogéneo",
-    body: [
-      "Una de las periferias más densas del país. Con una retícula uniforme y casi sin áreas verdes, la temperatura es **alta y muy pareja**: el percentil 90 apenas se separa de la media.",
-      "Es el caso opuesto al borde forestal, un lugar sin gradiente al que escapar dentro del vecindario. Para hogares con presupuesto limitado, este puede ser el **conjunto factible real**.",
-    ],
-    camera: { center: [-99.015, 19.4], zoom: 14, pitch: 60, bearing: -30 },
-    layers: { ...ZONA_LAYERS, periferia: true },
-    card: { kind: "zona", id: "neza" },
-    focusZona: "neza",
-  },
-  {
-    id: "z-ecatepec",
-    kicker: "Periferia · norte",
-    title: "Ecatepec: periferia entre sierras",
-    body: [
-      "Ecatepec se extiende entre la Sierra de Guadalupe y el antiguo lago. Está **por encima de la media**, aunque menos que Nezahualcóyotl, porque las laderas de la sierra aportan algo de frescor en su borde poniente.",
-      "Los datos de la periferia del Estado de México son clave para el experimento: aquí se concentra buena parte de la **oferta de vivienda asequible** de la metrópoli.",
-    ],
-    camera: { center: [-99.05, 19.6], zoom: 14, pitch: 58, bearing: 10 },
-    layers: { ...ZONA_LAYERS, periferia: true },
-    card: { kind: "zona", id: "ecatepec" },
-    focusZona: "ecatepec",
+    camera: { center: [-99.08, 19.4], zoom: 10.4, pitch: 55, bearing: -20 },
+    layers: { ...BASE, thermal: "dic", malla: true, unidades: true },
+    card: { kind: "unidades" },
+    rail: "di",
   },
   {
     id: "cierre",
-    kicker: "Siguiente paso",
-    title: "Del mapa a la decisión residencial",
+    kicker: "Usar el visor",
+    title: "Explore por su cuenta",
     body: [
-      "Esta capa térmica entra al modelo como **h(z)**: S(i,z;α) = (1−α)·Σ w(i,k)·x(k,z) + α·h(z). Los escenarios comparan qué zona elige cada hogar sintético **sin** el mapa (E0) y **con** el mapa (EH), y cómo cambia esa elección cuando α va de 0 a 0.40.",
-      "La franja de transición es donde esa comparación será más sensible: zonas frescas, a menudo asequibles, pero sobre suelo que conviene proteger. **Usa el modo Explorar** para recorrer libremente el mapa, cambiar capas y consultar cualquier punto.",
+      "En **Explorar** puede cambiar de variable, activar el comparador, filtrar por rango de valores, colorear los edificios 3D con cualquiera de las tres variables y consultar el valor de cada píxel con el cursor.",
+      "Los datos y los scripts de procesamiento (Google Earth Engine y Python) están en el repositorio del proyecto.",
     ],
-    camera: { center: [-99.13, 19.42], zoom: 9.9, pitch: 30, bearing: 0 },
-    layers: { ...BASE, thermal: "utfvi", sc: true, transicion: true, zonas: true },
+    camera: FULL,
+    layers: { ...BASE, sitios: true, unidades: true },
     card: { kind: "cierre" },
   },
 ];

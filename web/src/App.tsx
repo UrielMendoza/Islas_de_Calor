@@ -1,51 +1,68 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { Map as MlMap } from "maplibre-gl";
 import type { AppData, Camera, LayerState } from "./types";
-import { LstGrid } from "./map/lstGrid";
+import { ThermalGrid } from "./map/lstGrid";
 import { BASEMAPS } from "./map/basemaps";
-import { CHAPTERS } from "./story";
-import { MapView, describeT, type Hover } from "./components/MapView";
+import { CHAPTERS, type Chapter } from "./story";
+import { MapView, type Hover } from "./components/MapView";
 import { StoryPanel } from "./components/StoryPanel";
 import { LayerPanel } from "./components/LayerPanel";
 import { Legend } from "./components/Legend";
 import { fmt, signed } from "./components/charts";
-import { setRampStops } from "./map/palette";
+import { DI_COLORS, UTFVI_COLORS, classOf, lstHex } from "./map/palette";
 
 const BASE = import.meta.env.BASE_URL + "data/";
 
-async function loadAll(): Promise<{ data: AppData; grid: LstGrid }> {
-  const j = (f: string) => fetch(BASE + f).then((r) => r.json());
-  const [meta, alcaldias, periferia, conservacion, transicion, malla, zonas] = await Promise.all([
+async function loadAll(): Promise<{ data: AppData; grid: ThermalGrid }> {
+  const j = (f: string) => fetch(BASE + f).then((r) => {
+    if (!r.ok) throw new Error(`${f}: ${r.status}`);
+    return r.json();
+  });
+  const [meta, urbano, periurbano, rural, unidades, alcaldias, conservacion, humedad, malla, sitios] = await Promise.all([
     j("meta.json"),
+    j("urbano.geojson"),
+    j("periurbano.geojson"),
+    j("rural.geojson"),
+    j("unidades.geojson"),
     j("alcaldias.geojson"),
-    j("periferia.geojson"),
     j("conservacion.geojson"),
-    j("transicion.geojson"),
+    j("humedad.geojson"),
     j("malla500.geojson"),
-    j("zonas.geojson"),
+    j("sitios.geojson"),
   ]);
-  const data: AppData = { meta, alcaldias, periferia, conservacion, transicion, malla, zonas };
-  setRampStops(meta.rampa);
-  const grid = await LstGrid.load(BASE + "lst_grid.png", meta);
+  const data: AppData = { meta, urbano, periurbano, rural, unidades, alcaldias, conservacion, humedad, malla, sitios };
+  const grid = await ThermalGrid.load(BASE, meta);
   return { data, grid };
 }
 
 type Mode = "recorrido" | "explorar";
 
+function fullRanges(d: AppData): Pick<LayerState, "rangeT" | "rangeD"> {
+  return {
+    rangeT: [Math.floor(d.meta.lst_rango[0]), Math.ceil(d.meta.lst_rango[1])],
+    rangeD: [Math.floor(d.meta.di_rango[0]), Math.ceil(d.meta.di_rango[1])],
+  };
+}
+
 function initialLayers(d: AppData): LayerState {
   return {
     thermal: "lst",
+    compare: null,
     opacity: 0.85,
-    range: [Math.floor(d.meta.t_min), Math.ceil(d.meta.t_max)],
+    ...fullRanges(d),
+    stretch: "codigo",
     malla: false,
     edificios: false,
     edificiosColor: "temperatura",
-    alcaldias: true,
-    zonasTinte: false,
-    periferia: true,
+    urbano: true,
+    periurbano: false,
+    rural: false,
+    alcaldias: false,
+    unidades: false,
+    densidad: false,
     sc: false,
-    transicion: false,
-    zonas: false,
+    humedad: false,
+    sitios: false,
     verde: false,
     relieve: false,
   };
@@ -59,8 +76,11 @@ const prefersDark = () => {
   }
 };
 
+/** Parámetros de URL útiles para capturas: ?cap=<id de capítulo>&tema=claro&base=positron */
+const params = new URLSearchParams(window.location.search);
+
 export default function App() {
-  const [loaded, setLoaded] = useState<{ data: AppData; grid: LstGrid } | null>(null);
+  const [loaded, setLoaded] = useState<{ data: AppData; grid: ThermalGrid } | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -80,13 +100,20 @@ export default function App() {
   return <Portal data={loaded.data} grid={loaded.grid} />;
 }
 
-function Portal({ data, grid }: { data: AppData; grid: LstGrid }) {
-  const [mode, setMode] = useState<Mode>("recorrido");
-  const [active, setActive] = useState(0);
+function cameraOf(c: Chapter, d: AppData): Camera {
+  const s = c.sitio ? d.sitios.features.find((f) => f.properties.id === c.sitio)?.properties : null;
+  const center = c.camera.center ?? (s ? [s.lon, s.lat] : [-99.12, 19.43]);
+  return { ...c.camera, center: center as [number, number] };
+}
+
+function Portal({ data, grid }: { data: AppData; grid: ThermalGrid }) {
+  const startCap = Math.max(0, CHAPTERS.findIndex((c) => c.id === params.get("cap")));
+  const [mode, setMode] = useState<Mode>(params.get("modo") === "explorar" ? "explorar" : "recorrido");
+  const [active, setActive] = useState(startCap);
   const [layers, setLayers] = useState<LayerState>(() => initialLayers(data));
-  const [theme, setTheme] = useState<"dark" | "light">(() => (prefersDark() ? "dark" : "light"));
-  const [basemap, setBasemap] = useState(theme === "dark" ? "dark" : "positron");
-  const [panel, setPanel] = useState(false);
+  const [theme, setTheme] = useState<"dark" | "light">(() => (params.get("tema") === "claro" ? "light" : params.get("tema") === "oscuro" ? "dark" : prefersDark() ? "dark" : "light"));
+  const [basemap, setBasemap] = useState(params.get("base") ?? (theme === "dark" ? "dark" : "positron"));
+  const [panel, setPanel] = useState(mode === "explorar");
   const [camera, setCamera] = useState<{ cam: Camera; key: number } | null>(null);
   const [hover, setHover] = useState<Hover | null>(null);
   const [nBuild, setNBuild] = useState(0);
@@ -100,17 +127,18 @@ function Portal({ data, grid }: { data: AppData; grid: LstGrid }) {
   const patch = useCallback((p: Partial<LayerState>) => setLayers((l) => ({ ...l, ...p })), []);
 
   const chapter = CHAPTERS[active];
-  const focusZona = mode === "recorrido" ? chapter.focusZona ?? null : null;
+  const focusSitio = mode === "recorrido" ? chapter.sitio ?? null : null;
 
   // cada capítulo aplica su cámara y sus capas
   useEffect(() => {
     if (mode !== "recorrido") return;
-    patch({ range: [Math.floor(data.meta.t_min), Math.ceil(data.meta.t_max)], ...chapter.layers });
-    setCamera({ cam: chapter.camera, key: Date.now() });
+    patch({ ...fullRanges(data), ...chapter.layers });
+    setCamera({ cam: cameraOf(chapter, data), key: Date.now() });
   }, [active, mode, chapter, patch, data]);
 
   const onMap = useCallback((m: MlMap) => {
     mapRef.current = m;
+    (window as any).__map = m;
     m.on("pitchend", () => setIs3d(m.getPitch() > 5));
   }, []);
 
@@ -126,16 +154,16 @@ function Portal({ data, grid }: { data: AppData; grid: LstGrid }) {
     }
   };
 
-  const goZona = (id: string) => {
-    const f = data.zonas.features.find((z) => z.properties.id === id);
-    if (!f) return;
-    const idx = CHAPTERS.findIndex((c) => c.focusZona === id);
+  const goSitio = (id: string) => {
+    const idx = CHAPTERS.findIndex((c) => c.sitio === id);
     if (mode === "recorrido" && idx >= 0) {
       setActive(idx);
       return;
     }
-    patch({ zonas: true, edificios: true });
-    setCamera({ cam: { center: [f.properties.lon, f.properties.lat], zoom: 13.4, pitch: 60, bearing: -20 }, key: Date.now() });
+    const s = data.sitios.features.find((z) => z.properties.id === id);
+    if (!s) return;
+    patch({ sitios: true, edificios: true });
+    setCamera({ cam: { center: [s.properties.lon, s.properties.lat], zoom: 13.4, pitch: 58, bearing: -20 }, key: Date.now() });
   };
 
   const switchTheme = () => {
@@ -149,8 +177,11 @@ function Portal({ data, grid }: { data: AppData; grid: LstGrid }) {
     setPanel(true);
   };
 
-  const hoverInfo = useMemo(() => (hover && hover.t !== null ? { ...describeT(hover.t, data.meta.umbrales_c), t: hover.t } : null), [hover, data]);
-  const bm = BASEMAPS.find((b) => b.id === basemap)!;
+  const m = data.meta;
+  const v = hover?.v ?? null;
+  const uc = v ? classOf(v.t, m.utfvi.umbrales_c) : 0;
+  const dc = v && isFinite(v.d) ? classOf(v.d, m.di_def.umbrales) : -1;
+  const bm = BASEMAPS.find((b) => b.id === basemap) ?? BASEMAPS[0];
 
   return (
     <div className={`app mode-${mode} ${panel ? "has-panel" : ""}`}>
@@ -159,9 +190,9 @@ function Portal({ data, grid }: { data: AppData; grid: LstGrid }) {
           <span className="brand-mark" aria-hidden />
           <div>
             <h1>
-              Islas de calor <em>del Valle de México</em>
+              Calor urbano <em>en la ZMVM</em>
             </h1>
-            <p>Mapas, decisiones residenciales y calor urbano</p>
+            <p>LST, isla de calor (UTFVI) y disconfort (DI) · primavera 2022</p>
           </div>
         </div>
         <div className="modes" role="tablist" aria-label="Modo">
@@ -177,7 +208,7 @@ function Portal({ data, grid }: { data: AppData; grid: LstGrid }) {
       {mode === "recorrido" && <StoryPanel chapters={CHAPTERS} active={active} onActive={setActive} data={data} />}
 
       <main className="stage">
-        <MapView data={data} grid={grid} layers={layers} basemap={basemap} camera={camera} focusZona={focusZona} onHover={setHover} onMap={onMap} onBuildings={setNBuild} />
+        <MapView data={data} grid={grid} layers={layers} basemap={basemap} camera={camera} focusSitio={focusSitio} onHover={setHover} onMap={onMap} onBuildings={setNBuild} />
 
         <div className="toolbar" role="toolbar" aria-label="Herramientas del mapa">
           <button className={panel ? "is-on" : ""} onClick={() => setPanel((p) => !p)} title="Panel de capas">
@@ -185,6 +216,12 @@ function Portal({ data, grid }: { data: AppData; grid: LstGrid }) {
               <path d="M12 3 2 8l10 5 10-5-10-5Z M2 13l10 5 10-5 M2 17.5l10 5 10-5" />
             </svg>
             <span>Capas</span>
+          </button>
+          <button className={layers.compare ? "is-on" : ""} onClick={() => patch({ compare: layers.compare ? null : layers.thermal === "di" ? "utfvi" : "di", thermal: layers.thermal === "none" ? "lst" : layers.thermal })} title="Comparar dos variables">
+            <svg viewBox="0 0 24 24" aria-hidden>
+              <path d="M12 2v20 M4 5h5v14H4z M15 5h5v14h-5z" />
+            </svg>
+            <span>Comparar</span>
           </button>
           <button className={is3d ? "is-on" : ""} onClick={toggle3d} title="Alternar vista 2D / 3D">
             <b>{is3d ? "3D" : "2D"}</b>
@@ -204,25 +241,40 @@ function Portal({ data, grid }: { data: AppData; grid: LstGrid }) {
           </button>
         </div>
 
-        {panel && <LayerPanel layers={layers} set={patch} basemap={basemap} setBasemap={setBasemap} data={data} onZona={goZona} onClose={() => setPanel(false)} />}
+        {panel && <LayerPanel layers={layers} set={patch} basemap={basemap} setBasemap={setBasemap} data={data} onSitio={goSitio} onClose={() => setPanel(false)} />}
 
         <div className="readout" aria-live="polite">
-          {hoverInfo ? (
+          {v ? (
             <>
-              <i style={{ background: hoverInfo.color }} />
-              <b>{fmt(hoverInfo.t)} °C</b>
-              <span>{hoverInfo.clase}</span>
-              <small>{signed(hoverInfo.t - data.meta.t_media)} vs media</small>
+              <span className="ro-cell">
+                <i style={{ background: lstHex(v.t, m, layers.stretch) }} />
+                <small>LST</small>
+                <b>{fmt(v.t)} °C</b>
+                <small>{signed(v.t - m.t_media)}</small>
+              </span>
+              <span className="ro-cell">
+                <i style={{ background: UTFVI_COLORS[uc] }} />
+                <small>UTFVI</small>
+                <b>{m.utfvi.icu[uc]}</b>
+              </span>
+              {dc >= 0 && (
+                <span className="ro-cell">
+                  <i style={{ background: DI_COLORS[dc] }} />
+                  <small>DI</small>
+                  <b>{fmt(v.d)} °C</b>
+                  <small className="ro-wrap">{m.di_def.clases[dc]}</small>
+                </span>
+              )}
             </>
           ) : (
-            <span className="readout-idle">Pasa el cursor sobre el mapa para leer la temperatura</span>
+            <span className="readout-idle">Pase el cursor sobre el núcleo urbano para leer LST, UTFVI y DI</span>
           )}
         </div>
 
-        <Legend layers={layers} data={data} hoverT={hoverInfo?.t ?? null} />
+        <Legend layers={layers} data={data} hover={v} />
 
         {layers.edificios && layers.edificiosColor === "temperatura" && (
-          <div className="bnote">{nBuild > 0 ? `${nBuild.toLocaleString("es-MX")} edificios coloreados por LST` : "Acerca el mapa (zoom ≥ 13.5) para colorear edificios"}</div>
+          <div className="bnote">{nBuild > 0 ? `${nBuild.toLocaleString("es-MX")} edificios coloreados por variable térmica` : "Acerque el mapa (zoom ≥ 13.5) para colorear edificios"}</div>
         )}
         <div className="basenote">{bm.hint}</div>
       </main>

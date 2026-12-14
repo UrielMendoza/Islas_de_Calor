@@ -1,128 +1,101 @@
 """
-Prepara los insumos del geoportal "Islas de Calor · ZMVM".
+Prepara los insumos del geoportal "Islas de calor · CDMX y área conurbada" (v0.2).
 
-Entrada
-  data/LST_SMW_2022_urb.tif          LST (°C) Landsat, método SMW, 2022, máscara urbana
-  data/vector/*.geojson               límites (se descargan si no existen)
+Tres variables, como en el artículo para Terra Digitalis:
+  LST    Temperatura superficial terrestre (°C), Landsat 8 TIRS B10, SMW (Ermida et al., 2020),
+         primavera 2022 (21-mar a 21-jun), mediana, núcleo urbano corregido.
+  UTFVI  Índice de Variación del Campo Térmico Urbano (Sobrino e Irakulis, 2020)
+         UTFVI = (LST_K − media_K) / media_K   (igual que el código GEE del equipo)
+  DI     Índice de Disconfort de Thom (1959), adaptado por Sobrino e Irakulis (2020)
+         DI = LST − 0.55 · (1 − 0.01 · HR) · (LST − 14.5)
+         HR de ERA5-Land (abr–jun 2022, 18 UTC, mediana; ver scripts/era5_humedad.py)
+
+Entradas
+  data/LST_SMW_2022_urb.tif                 LST (°C) del proyecto
+  data/gee/{LST,UTFVI,DI,HR}_2022.tif       (opcional) exportaciones de GEE; si existen se usan tal cual
+  data/era5land/hr_2022_primavera_18utc.csv HR por celda ERA5-Land (si no hay HR_2022.tif)
+  data/aoi/{Urb,PeriUrb,Rur}_32614.shp      delimitación urbana, periurbana y rural del proyecto
+  data/vector/*.geojson                     alcaldías, Suelo de Conservación, municipios Edomex
 
 Salida (web/public/data/)
-  lst_grid.png        LST cuantizada a 8 bits (0 = sin dato; T = OFFSET + (v-1)*SCALE)
-  meta.json           georreferencia, cuantización, estadísticas y perfiles
-  alcaldias.geojson   16 alcaldías con zona (norte/centro/poniente/oriente/sur) y estadísticas
-  periferia.geojson   municipios del Edomex cubiertos por el ráster, con estadísticas
-  conservacion.geojson  Suelo de Conservación CDMX (límite urbano–natural oficial)
-  transicion.geojson  franja de transición (±1 km del límite del Suelo de Conservación)
-  malla500.geojson    malla regular de 500 m con LST media y clase UTFVI
-  zonas.geojson       zonas de interés del recorrido, con estadísticas
-
-UTFVI (Urban Thermal Field Variance Index), igual que el código de Earth Engine:
-  UTFVI = (LST_K - T_media_K) / T_media_K
-  clases: <0 | 0–0.005 | 0.005–0.010 | 0.010–0.015 | 0.015–0.020 | >=0.020
+  lst_grid.png   LST cuantizada 8 bits   (0 = sin dato; T  = 10 + (v−1)·0.15 °C)
+  di_grid.png    DI cuantizado 8 bits    (0 = sin dato; DI =  5 + (v−1)·0.15 °C)
+  meta.json      georreferencia, umbrales, estadísticas, histogramas, tabla cruzada UTFVI×DI
+  urbano.geojson / periurbano.geojson / rural.geojson   ámbitos del estudio
+  unidades.geojson   localidades urbanas (alcaldías y municipios) con estadísticas y población 2020
+  alcaldias.geojson  límites de alcaldías (referencia)
+  conservacion.geojson  Suelo de Conservación CDMX (contexto)
+  humedad.geojson    celdas ERA5-Land con HR
+  malla500.geojson   malla de 500 m con LST, UTFVI y DI medios
+  sitios.geojson     sitios citados en los resultados del artículo, con estadísticas
 
 Uso:  python scripts/prepare_data.py
 """
 
 from __future__ import annotations
 
-import io
+import csv
 import json
-import shutil
-import zipfile
 from pathlib import Path
 
 import geopandas as gpd
 import numpy as np
 import rasterio
-import requests
 from PIL import Image
 from pyproj import Transformer
-from rasterio.features import rasterize, shapes
-from scipy.ndimage import distance_transform_edt
-from shapely.geometry import Point, box, mapping, shape
+from rasterio.features import rasterize
+from rasterio.warp import Resampling, reproject
+from shapely.geometry import Point, box, mapping
 from shapely.ops import unary_union
 
 ROOT = Path(__file__).resolve().parents[1]
 RASTER = ROOT / "data" / "LST_SMW_2022_urb.tif"
+GEE = ROOT / "data" / "gee"
+ERA5 = ROOT / "data" / "era5land" / "hr_2022_primavera_18utc.csv"
+AOI = ROOT / "data" / "aoi"
 VEC = ROOT / "data" / "vector"
 OUT = ROOT / "web" / "public" / "data"
-
-SCALE = 0.15  # °C por nivel
-OFFSET = 10.0  # °C del nivel 1
 UTM = "EPSG:32614"
 
-URLS = {
-    "alcaldias": "https://datos.cdmx.gob.mx/dataset/bae265a8-d1f6-4614-b399-4184bc93e027/resource/deb5c583-84e2-4e07-a706-1b3a0dbc99b0/download/limite-de-las-alcaldas.json",
-    "conservacion": "https://datos.cdmx.gob.mx/dataset/2a39f1a5-21ec-4c98-a8d8-32168b0fa05f/resource/f86ab0d8-f64c-4dae-9c21-957b0f978e0d/download/f86ab0d8-f64c-4dae-9c21-957b0f978e0d.zip",
-    "edomex": "https://raw.githubusercontent.com/PhantomInsights/mexico-geojson/main/2022/states/M%C3%A9xico.json",
-}
+Q = 0.15  # °C por nivel de cuantización
+LST_OFF = 10.0
+DI_OFF = 5.0
 
-# Agrupación preliminar de alcaldías (infografía 1 de la propuesta). Revisar con autores.
-ZONA_ALCALDIA = {
-    "Azcapotzalco": "Norte",
-    "Gustavo A. Madero": "Norte",
-    "Cuauhtémoc": "Centro",
-    "Benito Juárez": "Centro",
-    "Miguel Hidalgo": "Centro",
-    "Venustiano Carranza": "Centro",
-    "Iztacalco": "Centro",
-    "Álvaro Obregón": "Poniente",
-    "Cuajimalpa de Morelos": "Poniente",
-    "La Magdalena Contreras": "Poniente",
-    "Iztapalapa": "Oriente",
-    "Tláhuac": "Oriente",
-    "Coyoacán": "Sur",
-    "Tlalpan": "Sur",
-    "Xochimilco": "Sur",
-    "Milpa Alta": "Sur",
-}
-
-# Zonas de interés del recorrido (DATOS DE PRUEBA: centro + radio). Reemplazar por polígonos de los autores.
-ZONAS = [
-    dict(id="guadalupe", nombre="Sierra de Guadalupe · Cuautepec", tipo="transicion", lon=-99.140, lat=19.552, r=2000),
-    dict(id="poniente", nombre="Barrancas del poniente · Santa Fe", tipo="transicion", lon=-99.262, lat=19.362, r=2000),
-    dict(id="ajusco", nombre="Ajusco medio · Tlalpan", tipo="transicion", lon=-99.205, lat=19.262, r=2000),
-    dict(id="xochimilco", nombre="Xochimilco · borde chinampero", tipo="transicion", lon=-99.105, lat=19.262, r=2000),
-    dict(id="catarina", nombre="Sierra de Santa Catarina", tipo="transicion", lon=-99.025, lat=19.322, r=2000),
-    dict(id="chapultepec", nombre="Bosque de Chapultepec", tipo="contraste", lon=-99.193, lat=19.418, r=1600),
-    dict(id="aeropuerto", nombre="Aeropuerto · ex vaso de Texcoco", tipo="contraste", lon=-99.075, lat=19.436, r=2000),
-    dict(id="neza", nombre="Nezahualcóyotl", tipo="periferia", lon=-99.015, lat=19.400, r=2200),
-    dict(id="ecatepec", nombre="Ecatepec", tipo="periferia", lon=-99.050, lat=19.600, r=2200),
+# Tabla 1 del artículo (Sobrino e Irakulis, 2020)
+UTFVI_UMBRALES = [0.0, 0.005, 0.010, 0.015, 0.020]
+UTFVI_ICU = ["Sin efecto", "Débil", "Moderado", "Fuerte", "Muy fuerte", "Extremo"]
+UTFVI_ECO = ["Óptimo", "Bueno", "Normal", "Desfavorable", "Muy desfavorable", "Extremo"]
+UTFVI_PALETA = ["#2b83ba", "#abdda4", "#fdae61", "#f46d43", "#d7191c", "#7f0000"]
+# Tabla 2 del artículo
+DI_UMBRALES = [21.0, 24.0, 27.0, 29.0, 32.0]
+DI_CLASES = [
+    "Sin disconfort",
+    "Menos del 50 % siente disconfort",
+    "Más del 50 % siente disconfort",
+    "La mayoría sufre disconfort",
+    "Todos sufren estrés térmico severo",
+    "Emergencia médica",
 ]
+DI_PALETA = ["#2b83ba", "#abdda4", "#ffffbf", "#fdae61", "#d7191c", "#7f0000"]
+LST_PALETA = ["#0000ff", "#04824b", "#ffff00", "#ffae00", "#ff0000"]  # código LST, min 10 max 45
 
-CLASES = ["Inexistente", "Normal", "Débil", "Moderado", "Fuerte", "Severo"]
-UMBRALES = [0.0, 0.005, 0.010, 0.015, 0.020]
-
-
-# ---------------------------------------------------------------- descargas
-def ensure_vectors() -> None:
-    VEC.mkdir(parents=True, exist_ok=True)
-    if not (VEC / "alcaldias_cdmx.geojson").exists():
-        r = requests.get(URLS["alcaldias"], timeout=120)
-        r.raise_for_status()
-        (VEC / "alcaldias_cdmx.geojson").write_bytes(r.content)
-    if not (VEC / "suelo_conservacion_cdmx.geojson").exists():
-        r = requests.get(URLS["conservacion"], timeout=120)
-        r.raise_for_status()
-        with zipfile.ZipFile(io.BytesIO(r.content)) as z:
-            shp = [n for n in z.namelist() if n.endswith(".shp")][0]
-            tmp = VEC / "_sc"
-            z.extractall(tmp)
-        g = gpd.read_file(tmp / shp).to_crs(4326)
-        shutil.rmtree(tmp, ignore_errors=True)
-        g[["id", "geometry"]].to_file(VEC / "suelo_conservacion_cdmx.geojson", driver="GeoJSON")
-    if not (VEC / "municipios_edomex_zmvm.geojson").exists():
-        r = requests.get(URLS["edomex"], timeout=300)
-        r.raise_for_status()
-        g = gpd.read_file(io.BytesIO(r.content))
-        with rasterio.open(RASTER) as s:
-            bb = box(*s.bounds)
-        g = g[g.intersects(bb)][["CVEGEO", "NOMGEO", "geometry"]]
-        g.to_file(VEC / "municipios_edomex_zmvm.geojson", driver="GeoJSON")
+# Sitios mencionados en la sección de Resultados del borrador (centro + radio, para estadísticas)
+SITIOS = [
+    dict(id="aeropuerto", nombre="Aeropuerto Internacional", lon=-99.072, lat=19.436, r=1500, tipo="antrópico"),
+    dict(id="abasto", nombre="Central de Abasto", lon=-99.091, lat=19.372, r=900, tipo="antrópico"),
+    dict(id="vallejo", nombre="Zona industrial Vallejo", lon=-99.160, lat=19.492, r=1100, tipo="antrópico"),
+    dict(id="estrella", nombre="Cerro de la Estrella", lon=-99.088, lat=19.342, r=1200, tipo="natural"),
+    dict(id="catarina", nombre="Sierra de Santa Catarina", lon=-99.025, lat=19.322, r=1500, tipo="natural"),
+    dict(id="bj_coyoacan", nombre="Benito Juárez · Coyoacán", lon=-99.163, lat=19.357, r=2000, tipo="sin estrés"),
+    dict(id="chapultepec", nombre="Bosque de Chapultepec", lon=-99.193, lat=19.418, r=1300, tipo="sin estrés"),
+    dict(id="iztacalco", nombre="Iztacalco · franja de transición", lon=-99.105, lat=19.395, r=1500, tipo="transición"),
+    dict(id="ecatepec", nombre="Ecatepec", lon=-99.050, lat=19.600, r=2000, tipo="sin estrés"),
+]
 
 
 # ---------------------------------------------------------------- utilidades
-def r1(x):
-    return None if x is None or not np.isfinite(x) else round(float(x), 1)
+def r1(x, nd=1):
+    return None if x is None or not np.isfinite(x) else round(float(x), nd)
 
 
 def round_coords(geom, nd=5):
@@ -135,232 +108,263 @@ def round_coords(geom, nd=5):
     return {"type": m["type"], "coordinates": rc(m["coordinates"])}
 
 
-def write_fc(path: Path, feats):
-    fc = {"type": "FeatureCollection", "features": feats}
-    path.write_text(json.dumps(fc, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
-    print(f"  {path.name:24s} {path.stat().st_size/1024:8.0f} KB  ({len(feats)} elementos)")
+def write_fc(name: str, feats: list[dict]) -> None:
+    p = OUT / name
+    p.write_text(json.dumps({"type": "FeatureCollection", "features": feats}, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
+    print(f"  {name:22s} {p.stat().st_size/1024:7.0f} KB  ({len(feats)})")
+
+
+def quantize(a: np.ndarray, off: float) -> np.ndarray:
+    q = np.zeros(a.shape, dtype="uint8")
+    ok = np.isfinite(a)
+    q[ok] = np.clip(np.round((a[ok] - off) / Q) + 1, 1, 255).astype("uint8")
+    return q
+
+
+def load_on_grid(path: Path, shape, transform, crs) -> np.ndarray:
+    """Lee un ráster y lo lleva a la rejilla de referencia (vecino más cercano)."""
+    with rasterio.open(path) as s:
+        src = s.read(1).astype("float64")
+        if s.nodata is not None:
+            src[src == s.nodata] = np.nan
+        dst = np.full(shape, np.nan)
+        reproject(src, dst, src_transform=s.transform, src_crs=s.crs, dst_transform=transform, dst_crs=crs, resampling=Resampling.nearest, src_nodata=np.nan, dst_nodata=np.nan)
+    return dst
+
+
+def classes(a: np.ndarray, umbrales: list[float]) -> np.ndarray:
+    c = np.zeros(a.shape, dtype="uint8")
+    ok = np.isfinite(a)
+    c[ok] = 1 + np.digitize(a[ok], umbrales)
+    return c
 
 
 def main() -> None:
-    ensure_vectors()
+    import sys
+    sys.stdout.reconfigure(encoding="utf-8")  # la consola de Windows no muestra ≥, −, etc.
     OUT.mkdir(parents=True, exist_ok=True)
+    fuentes = {}
 
-    with rasterio.open(RASTER) as src:
-        lst = src.read(1).astype("float64")
-        tr = src.transform
-        H, W = lst.shape
-        bounds = src.bounds
-
+    # ---------- LST (rejilla de referencia)
+    with rasterio.open(RASTER) as s:
+        lst = s.read(1).astype("float64")
+        tr, crs, (H, W), bounds = s.transform, s.crs, (s.height, s.width), s.bounds
+    if (GEE / "LST_2022.tif").exists():
+        lst = load_on_grid(GEE / "LST_2022.tif", (H, W), tr, crs)
+        fuentes["LST"] = "data/gee/LST_2022.tif (exportación GEE)"
+    else:
+        fuentes["LST"] = "data/LST_SMW_2022_urb.tif"
     valid = np.isfinite(lst)
     v = lst[valid]
-    tmean_c = float(v.mean())
-    tmean_k = tmean_c + 273.15
-    utfvi = (lst + 273.15 - tmean_k) / tmean_k
-    cls = np.zeros(lst.shape, dtype="uint8")
-    cls[valid] = 1 + np.digitize(utfvi[valid], UMBRALES)  # 1..6
-    # umbrales equivalentes en °C (útiles para la leyenda y el cliente)
-    umbrales_c = [round(tmean_k * (1 + u) - 273.15, 2) for u in UMBRALES]
-    print(f"T media = {tmean_c:.2f} °C ; umbrales UTFVI en °C: {umbrales_c}")
-
-    # ---------- ráster cuantizado (PNG escala de grises, sin pérdida)
-    q = np.zeros(lst.shape, dtype="uint8")
-    q[valid] = np.clip(np.round((lst[valid] - OFFSET) / SCALE) + 1, 1, 255).astype("uint8")
-    Image.fromarray(q, "L").save(OUT / "lst_grid.png", optimize=True)
-    print(f"  lst_grid.png  {(OUT/'lst_grid.png').stat().st_size/1024:.0f} KB")
-
-    # ---------- vectores base
-    alc = gpd.read_file(VEC / "alcaldias_cdmx.geojson").to_crs(4326)
-    alc["zona"] = alc["NOMGEO"].map(ZONA_ALCALDIA)
-    sc = gpd.read_file(VEC / "suelo_conservacion_cdmx.geojson").to_crs(4326)
-    mun = gpd.read_file(VEC / "municipios_edomex_zmvm.geojson").to_crs(4326)
-
-    # ---------- distancia con signo al límite del Suelo de Conservación (m)
-    sc_mask = rasterize(((g, 1) for g in sc.geometry), out_shape=lst.shape, transform=tr, fill=0, dtype="uint8").astype(bool)
     lat_c = (bounds.top + bounds.bottom) / 2
     px_y = abs(tr.e) * 111_320
     px_x = tr.a * 111_320 * np.cos(np.radians(lat_c))
-    d_out = distance_transform_edt(~sc_mask, sampling=(px_y, px_x))  # fuera del SC
-    d_in = distance_transform_edt(sc_mask, sampling=(px_y, px_x))  # dentro del SC
-    dist = np.where(sc_mask, -d_in, d_out)  # + = lado urbano, - = dentro del SC
+    km2_px = px_x * px_y / 1e6
 
-    # ---------- pertenencia: alcaldía / municipio
-    unit_id = np.zeros(lst.shape, dtype="int16")
-    units = []
-    for _, r in alc.iterrows():
-        units.append(dict(nombre=r["NOMGEO"], ent="CDMX", zona=r["zona"]))
-    for _, r in mun.iterrows():
-        units.append(dict(nombre=r["NOMGEO"], ent="Edomex", zona="Periferia"))
-    geoms = list(alc.geometry) + list(mun.geometry)
-    unit_id = rasterize(((g, i + 1) for i, g in enumerate(geoms)), out_shape=lst.shape, transform=tr, fill=0, dtype="int16")
+    # ---------- UTFVI (media en kelvin del área urbana)
+    tmean_k = float(v.mean()) + 273.15
+    if (GEE / "UTFVI_2022.tif").exists():
+        utfvi = load_on_grid(GEE / "UTFVI_2022.tif", (H, W), tr, crs)
+        fuentes["UTFVI"] = "data/gee/UTFVI_2022.tif (exportación GEE)"
+    else:
+        utfvi = (lst + 273.15 - tmean_k) / tmean_k
+        fuentes["UTFVI"] = "calculado de LST con la fórmula del código GEE"
+    ucls = classes(utfvi, UTFVI_UMBRALES)
+    umbrales_c = [round(tmean_k * (1 + u) - 273.15, 2) for u in UTFVI_UMBRALES]
+
+    # ---------- HR y DI
+    hr_cells = []
+    if (GEE / "HR_2022.tif").exists():
+        hr = load_on_grid(GEE / "HR_2022.tif", (H, W), tr, crs)
+        hr[~(hr > 0)] = np.nan  # GEE exporta lo enmascarado como 0
+        fuentes["HR"] = "data/gee/HR_2022.tif (ERA5-Land vía GEE)"
+    else:
+        with ERA5.open(encoding="utf-8") as f:
+            hr_cells = [dict(lon=float(r["lon"]), lat=float(r["lat"]), hr=float(r["hr"]), ta=float(r["ta"]), td=float(r["td"])) for r in csv.DictReader(f)]
+        hr = np.full((H, W), np.nan)
+        for c in hr_cells:
+            g = box(c["lon"] - 0.05, c["lat"] - 0.05, c["lon"] + 0.05, c["lat"] + 0.05)
+            m = rasterize([(g, 1)], out_shape=(H, W), transform=tr, fill=0, dtype="uint8").astype(bool)
+            hr[m] = c["hr"]
+        fuentes["HR"] = "ERA5-Land horario (Open-Meteo), abr–jun 2022 18 UTC, mediana; scripts/era5_humedad.py"
+    if (GEE / "DI_2022.tif").exists():
+        di = load_on_grid(GEE / "DI_2022.tif", (H, W), tr, crs)
+        fuentes["DI"] = "data/gee/DI_2022.tif (exportación GEE)"
+    else:
+        di = lst - 0.55 * (1 - 0.01 * hr) * (lst - 14.5)
+        fuentes["DI"] = "calculado: LST − 0.55·(1 − 0.01·HR)·(LST − 14.5)"
+    di[~valid] = np.nan
+    dcls = classes(di, DI_UMBRALES)
+    dv = di[valid]
+    print(f"LST media {v.mean():.2f} °C · UTFVI umbrales °C {umbrales_c} · DI {np.nanmin(dv):.1f}–{np.nanmax(dv):.1f}")
+
+    Image.fromarray(quantize(lst, LST_OFF), "L").save(OUT / "lst_grid.png", optimize=True)
+    Image.fromarray(quantize(di, DI_OFF), "L").save(OUT / "di_grid.png", optimize=True)
+    for f in ("lst_grid.png", "di_grid.png"):
+        print(f"  {f:22s} {(OUT/f).stat().st_size/1024:7.0f} KB")
 
     def stats(mask: np.ndarray) -> dict | None:
         m = mask & valid
         n = int(m.sum())
         if n < 20:
             return None
-        t = lst[m]
-        c = cls[m]
-        pct = [round(100 * float((c == k).sum()) / n, 1) for k in range(1, 7)]
+        t, d = lst[m], di[m]
+        uc, dc = ucls[m], dcls[m]
+        pct = lambda c: [round(100 * float((c == k).sum()) / n, 1) for k in range(1, 7)]
         return dict(
             n=n,
-            km2=round(n * px_x * px_y / 1e6, 1),
-            media=r1(t.mean()),
-            mediana=r1(np.median(t)),
-            p10=r1(np.percentile(t, 10)),
-            p90=r1(np.percentile(t, 90)),
-            max=r1(t.max()),
-            min=r1(t.min()),
-            dif=r1(t.mean() - tmean_c),
-            clases=pct,
-            pct_fuerte_severo=round(pct[4] + pct[5], 1),
+            km2=r1(n * km2_px),
+            lst=r1(t.mean()),
+            lst_p10=r1(np.percentile(t, 10)),
+            lst_p90=r1(np.percentile(t, 90)),
+            lst_max=r1(t.max()),
+            dif=r1(t.mean() - v.mean()),
+            di=r1(np.nanmean(d)),
+            di_p90=r1(np.nanpercentile(d, 90)),
+            utfvi=pct(uc),
+            dicl=pct(dc),
+            icu=r1(sum(pct(uc)[3:])),  # Fuerte + Muy fuerte + Extremo
+            di_mayoria=r1(sum(pct(dc)[3:])),  # DI ≥ 27
         )
 
-    # ---------- alcaldías
+    # ---------- ámbitos: urbano (con población 2020), periurbano, rural
+    def leer(n):
+        g = gpd.read_file(AOI / n)
+        g["geometry"] = g.geometry.make_valid().buffer(0)
+        return g.to_crs(4326)
+
+    urb, peri, rur = leer("Urb_32614.shp"), leer("PeriUrb_32614.shp"), leer("Rur_32614.shp")
+    urb_utm = urb.to_crs(UTM)
+
+    write_fc("urbano.geojson", [dict(type="Feature", geometry=round_coords(unary_union(urb.geometry).simplify(0.0002)), properties=dict(nombre="Núcleo urbano"))])
+    write_fc("periurbano.geojson", [dict(type="Feature", geometry=round_coords(unary_union(peri.geometry).simplify(0.0004)), properties=dict(nombre="Periurbano"))])
+    write_fc("rural.geojson", [dict(type="Feature", geometry=round_coords(unary_union(rur.geometry).simplify(0.0003)), properties=dict(nombre="Rural"))])
+
     feats = []
-    for i, r in alc.iterrows():
-        s = stats(unit_id == (i + 1)) or {}
-        g = r.geometry.simplify(0.0003, preserve_topology=True)
-        feats.append(dict(type="Feature", geometry=round_coords(g), properties=dict(nombre=r["NOMGEO"], cve=r["CVEGEO"], zona=r["zona"], lx=round(r.geometry.representative_point().x, 5), ly=round(r.geometry.representative_point().y, 5), **{f"s_{k}": v for k, v in s.items() if k != "clases"}, clases=s.get("clases"))))
-    write_fc(OUT / "alcaldias.geojson", feats)
+    for i, r in urb.iterrows():
+        m = rasterize([(r.geometry, 1)], out_shape=(H, W), transform=tr, fill=0, dtype="uint8").astype(bool)
+        s = stats(m) or {}
+        pob = float(r.get("POB1") or 0)
+        area = float(urb_utm.geometry.iloc[i].area / 1e6)
+        p = r.geometry.representative_point()
+        feats.append(
+            dict(
+                type="Feature",
+                geometry=round_coords(r.geometry.simplify(0.0003)),
+                properties=dict(nombre=r["NOM_MUN"], ent=r["NOM_ENT"], cvegeo=r["CVEGEO"], pob=int(pob), dens=round(pob / area) if area else None, area=round(area, 1), lx=round(p.x, 5), ly=round(p.y, 5), **s),
+            )
+        )
+    write_fc("unidades.geojson", feats)
 
-    # ---------- periferia (Edomex) con cobertura del ráster
-    feats = []
-    for j, r in mun.iterrows():
-        s = stats(unit_id == (len(alc) + j + 1))
-        if not s or s["km2"] < 3:
-            continue
-        g = r.geometry.simplify(0.0004, preserve_topology=True)
-        feats.append(dict(type="Feature", geometry=round_coords(g), properties=dict(nombre=r["NOMGEO"], cve=r["CVEGEO"], zona="Periferia", lx=round(r.geometry.representative_point().x, 5), ly=round(r.geometry.representative_point().y, 5), **{f"s_{k}": v for k, v in s.items() if k != "clases"}, clases=s["clases"])))
-    write_fc(OUT / "periferia.geojson", feats)
+    alc = gpd.read_file(VEC / "alcaldias_cdmx.geojson").to_crs(4326)
+    write_fc("alcaldias.geojson", [dict(type="Feature", geometry=round_coords(g.simplify(0.0003)), properties=dict(nombre=n)) for g, n in zip(alc.geometry, alc["NOMGEO"])])
+    sc = gpd.read_file(VEC / "suelo_conservacion_cdmx.geojson").to_crs(4326)
+    region = box(bounds.left - 0.1, bounds.bottom - 0.2, bounds.right + 0.1, bounds.top + 0.1)
+    write_fc("conservacion.geojson", [dict(type="Feature", geometry=round_coords(unary_union(sc.geometry).intersection(region).simplify(0.0003)), properties=dict(nombre="Suelo de Conservación"))])
 
-    # ---------- suelo de conservación (recortado a la vista regional)
-    region = box(bounds.left - 0.05, bounds.bottom - 0.2, bounds.right + 0.05, bounds.top + 0.05)
-    sc_u = unary_union(sc.geometry).intersection(region).simplify(0.0003, preserve_topology=True)
-    write_fc(OUT / "conservacion.geojson", [dict(type="Feature", geometry=round_coords(sc_u), properties=dict(nombre="Suelo de Conservación (CDMX)"))])
+    if hr_cells:
+        write_fc(
+            "humedad.geojson",
+            [dict(type="Feature", geometry=round_coords(box(c["lon"] - 0.05, c["lat"] - 0.05, c["lon"] + 0.05, c["lat"] + 0.05)), properties=dict(hr=round(c["hr"], 1), ta=round(c["ta"], 1), td=round(c["td"], 1))) for c in hr_cells],
+        )
 
-    # ---------- franja de transición: ±1 km del límite, sólo donde hay dato urbano
-    footprint = unary_union([shape(g) for g, val in shapes(valid.astype("uint8"), mask=valid, transform=tr) if val == 1])
-    sc_utm = gpd.GeoSeries([unary_union(sc.geometry)], crs=4326).to_crs(UTM)
-    fp_utm = gpd.GeoSeries([footprint], crs=4326).to_crs(UTM).buffer(60).buffer(-60)
-    lim = sc_utm.boundary
-    band_ext = lim.buffer(1000).difference(sc_utm).intersection(fp_utm)  # lado urbano
-    band_int = lim.buffer(1000).intersection(sc_utm).intersection(fp_utm)  # urbanización dentro del SC
-    feats = []
-    for nombre, tipo, geom in [("Borde urbano (0–1 km fuera del SC)", "exterior", band_ext), ("Urbanización dentro del Suelo de Conservación", "interior", band_int)]:
-        g = geom.to_crs(4326).iloc[0].simplify(0.0002, preserve_topology=True)
-        m = (dist >= 0) & (dist <= 1000) if tipo == "exterior" else (dist < 0) & (dist >= -1000)
-        s = stats(m)
-        feats.append(dict(type="Feature", geometry=round_coords(g), properties=dict(nombre=nombre, tipo=tipo, **{f"s_{k}": v for k, v in s.items() if k != "clases"}, clases=s["clases"])))
-    write_fc(OUT / "transicion.geojson", feats)
-
-    # ---------- malla de 500 m (UTM 14N)
+    # ---------- malla de 500 m
     to_utm = Transformer.from_crs(4326, UTM, always_xy=True)
     to_geo = Transformer.from_crs(UTM, 4326, always_xy=True)
     rows, cols = np.nonzero(valid)
-    lon = tr.c + (cols + 0.5) * tr.a
-    lat = tr.f + (rows + 0.5) * tr.e
-    x, y = to_utm.transform(lon, lat)
+    x, y = to_utm.transform(tr.c + (cols + 0.5) * tr.a, tr.f + (rows + 0.5) * tr.e)
     CELL = 500
     x0, y0 = np.floor(x.min() / CELL) * CELL, np.floor(y.min() / CELL) * CELL
-    ci = ((x - x0) // CELL).astype(int)
-    cj = ((y - y0) // CELL).astype(int)
+    ci, cj = ((x - x0) // CELL).astype(int), ((y - y0) // CELL).astype(int)
     nx = ci.max() + 1
     key = cj * nx + ci
-    tv = lst[rows, cols]
     cnt = np.bincount(key)
-    sm = np.bincount(key, weights=tv)
-    sev = np.bincount(key, weights=(cls[rows, cols] >= 5).astype(float))
-    dsum = np.bincount(key, weights=dist[rows, cols])
+    s_t = np.bincount(key, weights=lst[rows, cols])
+    s_d = np.bincount(key, weights=np.nan_to_num(di[rows, cols]))
     feats = []
     full = (CELL / px_x) * (CELL / px_y)
     for k in np.nonzero(cnt >= 0.25 * full)[0]:
         i, j = k % nx, k // nx
-        xs = [x0 + i * CELL, x0 + (i + 1) * CELL]
-        ys = [y0 + j * CELL, y0 + (j + 1) * CELL]
+        xs, ys = [x0 + i * CELL, x0 + (i + 1) * CELL], [y0 + j * CELL, y0 + (j + 1) * CELL]
         lo, la = to_geo.transform([xs[0], xs[1], xs[1], xs[0], xs[0]], [ys[0], ys[0], ys[1], ys[1], ys[0]])
-        t = sm[k] / cnt[k]
+        t, d = s_t[k] / cnt[k], s_d[k] / cnt[k]
         u = (t + 273.15 - tmean_k) / tmean_k
-        c = int(1 + np.digitize([u], UMBRALES)[0])
-        d = dsum[k] / cnt[k]
-        zona = "transicion" if abs(d) <= 1000 else ("sc" if d < 0 else "urbano")
         feats.append(
             dict(
                 type="Feature",
                 geometry={"type": "Polygon", "coordinates": [[[round(a, 5), round(b, 5)] for a, b in zip(lo, la)]]},
-                properties=dict(t=round(t, 1), c=c, sev=round(100 * sev[k] / cnt[k]), d=round(d / 1000, 2), z=zona),
+                properties=dict(t=round(t, 1), d=round(d, 1), u=int(1 + np.digitize([u], UTFVI_UMBRALES)[0]), dc=int(1 + np.digitize([d], DI_UMBRALES)[0])),
             )
         )
-    write_fc(OUT / "malla500.geojson", feats)
+    write_fc("malla500.geojson", feats)
 
-    # ---------- zonas de interés
+    # ---------- sitios del artículo
     feats = []
-    for z in ZONAS:
+    for z in SITIOS:
         cx, cy = to_utm.transform(z["lon"], z["lat"])
-        circ_utm = Point(cx, cy).buffer(z["r"], 48)
-        circ = gpd.GeoSeries([circ_utm], crs=UTM).to_crs(4326).iloc[0]
-        m = rasterize([(circ, 1)], out_shape=lst.shape, transform=tr, fill=0, dtype="uint8").astype(bool)
+        circ = gpd.GeoSeries([Point(cx, cy).buffer(z["r"], 48)], crs=UTM).to_crs(4326).iloc[0]
+        m = rasterize([(circ, 1)], out_shape=(H, W), transform=tr, fill=0, dtype="uint8").astype(bool)
         s = stats(m)
-        dz = dist[m & valid]
-        props = dict(id=z["id"], nombre=z["nombre"], tipo=z["tipo"], lon=z["lon"], lat=z["lat"], **{f"s_{k}": v for k, v in s.items() if k != "clases"}, clases=s["clases"], d_sc_km=r1(np.median(dz) / 1000))
-        feats.append(dict(type="Feature", geometry=round_coords(circ), properties=props))
-        print(f"   {z['nombre']:40s} media {s['media']:5} dif {s['dif']:+5} p90 {s['p90']} F+S {s['pct_fuerte_severo']}%  dSC {props['d_sc_km']} km")
-    write_fc(OUT / "zonas.geojson", feats)
+        feats.append(dict(type="Feature", geometry=round_coords(circ), properties=dict(id=z["id"], nombre=z["nombre"], tipo=z["tipo"], lon=z["lon"], lat=z["lat"], **s)))
+        print(f"   {z['nombre']:36s} LST {s['lst']:5} ({s['dif']:+.1f})  DI {s['di']:5}  ICU(F+) {s['icu']:5}%  DI≥27 {s['di_mayoria']:5}%")
+    write_fc("sitios.geojson", feats)
 
-    # ---------- perfil LST vs distancia al límite del SC (bins de 250 m, -2 a 6 km)
-    edges = np.arange(-2000, 6001, 250)
-    dv = dist[valid]
-    prof = []
-    for a, b in zip(edges[:-1], edges[1:]):
-        m = (dv >= a) & (dv < b)
-        if m.sum() > 200:
-            t = v[m]
-            prof.append(dict(d=round((a + b) / 2000, 3), media=r1(t.mean()), p25=r1(np.percentile(t, 25)), p75=r1(np.percentile(t, 75)), n=int(m.sum())))
+    # ---------- tabla cruzada UTFVI × DI (% del área urbana)
+    cross = np.zeros((6, 6))
+    for a in range(1, 7):
+        for b in range(1, 7):
+            cross[a - 1, b - 1] = ((ucls == a) & (dcls == b)).sum()
+    cross = (100 * cross / valid.sum()).round(2).tolist()
 
-    # ---------- histograma
-    hb = np.arange(14, 46.01, 0.5)
-    hist, _ = np.histogram(v, bins=hb)
+    # ---------- resumen por entidad
+    cdmx = np.zeros((H, W), bool)
+    edomex = np.zeros((H, W), bool)
+    for g, e in zip(urb.geometry, urb["NOM_ENT"]):
+        m = rasterize([(g, 1)], out_shape=(H, W), transform=tr, fill=0, dtype="uint8").astype(bool)
+        if "Ciudad" in e:
+            cdmx |= m
+        else:
+            edomex |= m
 
-    # ---------- resumen por agregados
-    zonas_ag = {}
-    for zn in ["Norte", "Centro", "Poniente", "Oriente", "Sur"]:
-        ids = [i + 1 for i, u in enumerate(units) if u["zona"] == zn]
-        zonas_ag[zn] = stats(np.isin(unit_id, ids))
-    zonas_ag["Periferia"] = stats(np.isin(unit_id, [i + 1 for i, u in enumerate(units) if u["ent"] == "Edomex"]))
-    gradiente = dict(
-        dentro_sc=stats((dist < 0)),
-        borde_0_1km=stats((dist >= 0) & (dist < 1000)),
-        km_1_3=stats((dist >= 1000) & (dist < 3000)),
-        nucleo_mas_3km=stats(dist >= 3000),
-    )
+    def hist(a, lo, hi, step):
+        b = np.arange(lo, hi + 1e-9, step)
+        n, _ = np.histogram(a[np.isfinite(a)], bins=b)
+        return dict(bins=[round(x, 2) for x in b.tolist()], n=n.tolist())
 
     meta = dict(
-        fuente="LST_SMW_2022_urb.tif · Landsat, Statistical Mono-Window (SMW), 2022",
+        version="0.2",
+        fuentes=fuentes,
+        periodo="Primavera 2022 (21-mar a 21-jun), Landsat 8 C2 L2, nubosidad < 5 %, mediana",
         bounds=[bounds.left, bounds.bottom, bounds.right, bounds.top],
         width=W,
         height=H,
-        scale=SCALE,
-        offset=OFFSET,
+        q=Q,
+        lst_off=LST_OFF,
+        di_off=DI_OFF,
         resolucion_m=round(px_y),
-        t_media=round(tmean_c, 2),
-        t_min=r1(v.min()),
-        t_max=r1(v.max()),
-        p2=r1(np.percentile(v, 2)),
-        p98=r1(np.percentile(v, 98)),
-        # paradas de la rampa continua en cuantiles (2, 12, 35, 65, 90, 99): usa toda la paleta
-        rampa=[r1(np.percentile(v, q)) for q in (2, 12, 35, 65, 90, 99)],
-        umbrales_utfvi=UMBRALES,
-        umbrales_c=umbrales_c,
-        clases=CLASES,
-        paleta_utfvi=["#2b83ba", "#abdda4", "#fdae61", "#f46d43", "#d7191c", "#7f0000"],
+        t_media=round(float(v.mean()), 2),
+        t_media_k=round(tmean_k, 2),
+        lst_rango=[r1(v.min()), r1(v.max())],
+        lst_pct=[r1(np.percentile(v, q)) for q in (2, 12, 35, 65, 90, 99)],
+        di_rango=[r1(np.nanmin(dv)), r1(np.nanmax(dv))],
+        di_media=r1(np.nanmean(dv), 2),
+        hr_rango=[r1(np.nanmin(hr[valid])), r1(np.nanmax(hr[valid]))],
+        utfvi=dict(umbrales=UTFVI_UMBRALES, umbrales_c=umbrales_c, icu=UTFVI_ICU, eco=UTFVI_ECO, paleta=UTFVI_PALETA),
+        di_def=dict(umbrales=DI_UMBRALES, clases=DI_CLASES, paleta=DI_PALETA),
+        lst_def=dict(paleta=LST_PALETA, min=10, max=45),
         total=stats(valid),
-        zonas=zonas_ag,
-        gradiente=gradiente,
-        perfil=prof,
-        histograma=dict(bins=[round(b, 1) for b in hb.tolist()], n=hist.tolist()),
+        cdmx=stats(cdmx),
+        edomex=stats(edomex),
+        cruce_utfvi_di=cross,
+        hist_lst=hist(lst, 12, 46, 0.5),
+        hist_di=hist(di, 10, 34, 0.5),
     )
     (OUT / "meta.json").write_text(json.dumps(meta, ensure_ascii=False, indent=1), encoding="utf-8")
     print("  meta.json listo")
-    print(json.dumps(dict(zonas=zonas_ag, gradiente=gradiente), ensure_ascii=False)[:3000])
+    print(json.dumps({k: meta[k] for k in ("total", "cdmx", "edomex", "di_rango", "hr_rango")}, ensure_ascii=False))
+    print("cruce (filas UTFVI 1-6, columnas DI 1-6):")
+    for row in cross:
+        print("   ", row)
 
 
 if __name__ == "__main__":

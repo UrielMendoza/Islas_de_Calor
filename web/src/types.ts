@@ -1,58 +1,84 @@
 export interface Stats {
   n: number;
   km2: number;
-  media: number;
-  mediana: number;
-  p10: number;
-  p90: number;
-  max: number;
-  min: number;
+  lst: number;
+  lst_p10: number;
+  lst_p90: number;
+  lst_max: number;
   dif: number;
-  clases: number[];
-  pct_fuerte_severo: number;
+  di: number;
+  di_p90: number;
+  /** % del área en cada clase UTFVI (1–6) */
+  utfvi: number[];
+  /** % del área en cada clase DI (1–6) */
+  dicl: number[];
+  /** % del área con ICU Fuerte, Muy fuerte o Extremo */
+  icu: number;
+  /** % del área con DI ≥ 27 °C */
+  di_mayoria: number;
+}
+
+export interface Hist {
+  bins: number[];
+  n: number[];
 }
 
 export interface Meta {
-  fuente: string;
+  version: string;
+  fuentes: Record<string, string>;
+  periodo: string;
   bounds: [number, number, number, number];
   width: number;
   height: number;
-  scale: number;
-  offset: number;
+  q: number;
+  lst_off: number;
+  di_off: number;
   resolucion_m: number;
   t_media: number;
-  t_min: number;
-  t_max: number;
-  p2: number;
-  p98: number;
-  rampa: number[];
-  umbrales_utfvi: number[];
-  umbrales_c: number[];
-  clases: string[];
-  paleta_utfvi: string[];
+  t_media_k: number;
+  lst_rango: [number, number];
+  lst_pct: number[];
+  di_rango: [number, number];
+  di_media: number;
+  hr_rango: [number, number];
+  utfvi: { umbrales: number[]; umbrales_c: number[]; icu: string[]; eco: string[]; paleta: string[] };
+  di_def: { umbrales: number[]; clases: string[]; paleta: string[] };
+  lst_def: { paleta: string[]; min: number; max: number };
   total: Stats;
-  zonas: Record<string, Stats>;
-  gradiente: Record<"dentro_sc" | "borde_0_1km" | "km_1_3" | "nucleo_mas_3km", Stats>;
-  perfil: { d: number; media: number; p25: number; p75: number; n: number }[];
-  histograma: { bins: number[]; n: number[] };
+  cdmx: Stats;
+  edomex: Stats;
+  /** filas: clase UTFVI 1–6; columnas: clase DI 1–6; % del área urbana */
+  cruce_utfvi_di: number[][];
+  hist_lst: Hist;
+  hist_di: Hist;
 }
 
-export type Thermal = "lst" | "utfvi" | "none";
+/** Variable térmica visible. */
+export type Thermal = "lst" | "utfvi" | "di" | "dic" | "none";
 export type BuildingColor = "neutro" | "temperatura";
+export type LstStretch = "codigo" | "percentiles";
 
 export interface LayerState {
   thermal: Thermal;
+  /** Variable del lado derecho del comparador (null = sin comparador) */
+  compare: Thermal | null;
   opacity: number;
-  range: [number, number];
+  /** Rango visible en °C de la variable base (LST para lst/utfvi, DI para di/dic) */
+  rangeT: [number, number];
+  rangeD: [number, number];
+  stretch: LstStretch;
   malla: boolean;
   edificios: boolean;
   edificiosColor: BuildingColor;
+  urbano: boolean;
+  periurbano: boolean;
+  rural: boolean;
   alcaldias: boolean;
-  zonasTinte: boolean;
-  periferia: boolean;
+  unidades: boolean;
+  densidad: boolean;
   sc: boolean;
-  transicion: boolean;
-  zonas: boolean;
+  humedad: boolean;
+  sitios: boolean;
   verde: boolean;
   relieve: boolean;
 }
@@ -68,10 +94,13 @@ export type GeoFC = GeoJSON.FeatureCollection<GeoJSON.Geometry, Record<string, a
 
 export interface AppData {
   meta: Meta;
+  urbano: GeoFC;
+  periurbano: GeoFC;
+  rural: GeoFC;
+  unidades: GeoFC;
   alcaldias: GeoFC;
-  periferia: GeoFC;
   conservacion: GeoFC;
-  transicion: GeoFC;
+  humedad: GeoFC;
   malla: GeoFC;
-  zonas: GeoFC;
+  sitios: GeoFC;
 }

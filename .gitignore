@@ -4,3 +4,9 @@ __pycache__/
 *.pyc
 .DS_Store
 data/vector/_sc/
+# archivos compartidos por Drive (pesados / con derechos sin confirmar)
+data/*.rar
+data/*.zip
+
+# capturas para el artículo (se regeneran con ?cap=…; no se versionan)
+docs/articulo/capturas/

@@ -2,7 +2,7 @@ import { Fragment, useEffect, useRef } from "react";
 import type { Chapter } from "../story";
 import type { AppData } from "../types";
 import { StoryCard } from "./Cards";
-import { tempHex } from "../map/palette";
+import { diHex, lstHex } from "../map/palette";
 
 /** Markdown mínimo: **negritas** y *cursivas*. */
 export function Rich({ text }: { text: string }) {
@@ -16,14 +16,11 @@ export function Rich({ text }: { text: string }) {
   );
 }
 
-function chapterTemp(c: Chapter, d: AppData): number {
-  if (c.card?.kind === "zona") {
-    const id = c.card.id;
-    return d.zonas.features.find((f) => f.properties.id === id)?.properties.s_media ?? d.meta.t_media;
-  }
-  if (c.card?.kind === "gradiente") return d.meta.gradiente.borde_0_1km.media;
-  if (c.card?.kind === "zonas") return d.meta.zonas.Oriente.media;
-  return d.meta.t_media;
+function railColor(c: Chapter, d: AppData): string {
+  const m = d.meta;
+  const sitio = c.sitio ? d.sitios.features.find((f) => f.properties.id === c.sitio)?.properties : null;
+  if (c.rail === "di") return diHex(sitio ? sitio.di : m.total.di);
+  return lstHex(sitio ? sitio.lst : m.total.lst, m);
 }
 
 interface Props {
@@ -37,6 +34,16 @@ export function StoryPanel({ chapters, active, onActive, data }: Props) {
   const scroller = useRef<HTMLDivElement>(null);
   const refs = useRef<(HTMLElement | null)[]>([]);
   const lock = useRef(false);
+
+  // posición inicial (p. ej. ?cap=… en la URL)
+  useEffect(() => {
+    const el = refs.current[active];
+    if (!el || !scroller.current || active === 0) return;
+    lock.current = true;
+    scroller.current.scrollTop = el.offsetTop - 24;
+    window.setTimeout(() => (lock.current = false), 600);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   useEffect(() => {
     const root = scroller.current;
@@ -85,7 +92,7 @@ export function StoryPanel({ chapters, active, onActive, data }: Props) {
           <button
             key={c.id}
             className={`rail-dot ${i === active ? "is-active" : ""} ${i < active ? "is-past" : ""}`}
-            style={{ ["--dot" as any]: tempHex(chapterTemp(c, data)) }}
+            style={{ ["--dot" as any]: railColor(c, data) }}
             onClick={() => goTo(i)}
             title={c.title}
             aria-label={`${i + 1}. ${c.title}`}

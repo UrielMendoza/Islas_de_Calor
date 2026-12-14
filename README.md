@@ -1,190 +1,125 @@
-# Islas de Calor · Valle de México
+# Calor urbano en la ZMVM · LST, isla de calor y disconfort
 
-**Mapas, decisiones residenciales y calor urbano**: un experimento espacial con población sintética, AHP y perturbaciones informacionales en la Ciudad de México y su periferia metropolitana.
+Geoportal (atlas web interactivo) que acompaña el artículo para **Terra Digitalis** sobre el calor urbano en el núcleo urbano de la Zona Metropolitana del Valle de México en la primavera de 2022. El visor compara tres variables que suelen confundirse:
 
-Este repositorio contiene la propuesta de investigación, los insumos y el **geoportal** (atlas web interactivo) que muestra la zonificación térmica urbana. El geoportal pone énfasis en la **franja de transición entre el área urbana y las áreas naturales** y en la **periferia conurbada**.
+| Variable | Qué mide | Cálculo |
+|---|---|---|
+| **LST** | Temperatura de superficie terrestre (°C) | Landsat 8 C2 L2, 21 mar–21 jun 2022, nubosidad < 5 %, mediana, método *Statistical Mono-Window* (GEE) |
+| **UTFVI** | Efecto de isla de calor (relativo a la media urbana) | `(LST_K − media_K) / media_K`, 6 clases (Sobrino e Irakulis, 2020) |
+| **DI** | Disconfort térmico de la población (índice de Thom) | `DI = LST − 0.55 · (1 − 0.01 · HR) · (LST − 14.5)`; HR de ERA5-Land (GEE) a las 18 UTC, mediana abr–jun |
 
-> **Geoportal:** `https://urielmendoza.github.io/Islas_de_Calor/` (se publica con GitHub Actions; ver [Publicación](#publicación)).
-> Versión **demo 0.1**: los textos del recorrido son borradores y algunas capas son de prueba.
+> **Geoportal:** `https://urielmendoza.github.io/Islas_de_Calor/` (versión 0.2; se publica con GitHub Actions).
+> Los textos del recorrido son borradores para revisión de los autores.
 
----
-
-## Pregunta de investigación
-
-> ¿Cómo cambia la elección residencial de hogares sintéticos cuando consultan la capa de disconfort térmico del proyecto, en presencia de restricciones de renta y de otras capas metropolitanas?
-
-La elección residencial se modela con el **Proceso Analítico Jerárquico (AHP)**. Para cada hogar *i* y zona factible *z*:
-
-```
-S(i,z;α) = (1−α) · Σ_k w(i,k) · x(k,z)  +  α · h(z)
-```
-
-donde `h(z)` es la conveniencia térmica normalizada (derivada de la capa de calor) y `α` el peso del calor (0 a 0.40).
-
-| Escenario | Variación informacional |
-|---|---|
-| **E0** Base | Renta, conectividad, seguridad, áreas verdes y servicios, sin capa térmica |
-| **EH** Informado | Se revela el índice de disconfort del proyecto |
-| **E−k** Ablación | Se retira un criterio a la vez |
-| **Eα** Sensibilidad | El peso térmico varía de 0 a 0.40 |
-
-Hipótesis: **H1** reordenamiento espacial · **H2** heterogeneidad según perfil y presupuesto · **H3** brecha de capacidad (zonas confortables fuera del conjunto asequible).
-
-Documentos completos en [`docs/`](docs/):
-- [Propuesta de investigación v2.0](docs/Propuesta_RESIDENCIAL_AHP_ZMVM_CORREGIDA_v2.pdf)
-- [Reporte de fuentes complementarias](docs/Reporte_CORREGIDO_fuentes_complementarias_AHP_ZMVM_2026.pdf)
-- [Inventario de fuentes, matriz AHP y esquema de insumos (xlsx)](docs/Fuentes_AHP_COMPLEMENTARIAS_ZMVM_2026.xlsx)
+Material para el manuscrito (textos de *Software* y *Diseño del mapa*, pies de figura en español e inglés, capturas en alta resolución, estilos SLD y lista de requisitos de la revista): [`docs/articulo/`](docs/articulo/).
 
 ---
 
-## La capa térmica
+## Área de estudio
 
-| | |
+El área urbana se delimitó con un enfoque multicriterio (localidades urbanas del Censo 2020). Las zonas **periurbana** y **rural** se excluyen del análisis porque en suelo desnudo y cultivos la LST de primavera genera falsos positivos de isla de calor. Los polígonos están en `data/aoi/` (`Urb_32614`, `PeriUrb_32614`, `Rur_32614`).
+
+## Resultados principales (calculados por `scripts/prepare_data.py`)
+
+| | Núcleo urbano |
 |---|---|
-| Archivo | [`data/LST_SMW_2022_urb.tif`](data/LST_SMW_2022_urb.tif) |
-| Variable | Temperatura superficial terrestre (LST), °C |
-| Origen | Landsat, método *Statistical Mono-Window* (SMW), 2022 |
-| Resolución | ≈ 30 m (0.000269°), EPSG:4326, máscara urbana |
-| Extensión | CDMX y municipios conurbados del Estado de México |
+| LST media | 33.2 °C (rango 11.6–45.7) |
+| DI medio | 25.7 °C |
+| Área con efecto ICU fuerte o mayor | 10.3 % |
+| Área con DI ≥ 27 °C (la mayoría sufre disconfort) | 21.1 % |
 
-### Índice UTFVI (disconfort / variación del campo térmico urbano)
-
-El **Urban Thermal Field Variance Index** compara cada píxel con la temperatura media de la mancha urbana (en kelvin):
-
-```
-UTFVI = (LST − T̄) / T̄
-```
-
-Se clasifica con los umbrales y la paleta del código de Earth Engine del equipo:
-
-| Clase | UTFVI | °C equivalentes (T̄ = 33.23 °C) | Color |
-|---|---|---|---|
-| 1 Inexistente | < 0 | < 33.2 | `#2b83ba` |
-| 2 Normal | 0 – 0.005 | 33.2 – 34.8 | `#abdda4` |
-| 3 Débil | 0.005 – 0.010 | 34.8 – 36.3 | `#fdae61` |
-| 4 Moderado | 0.010 – 0.015 | 36.3 – 37.8 | `#f46d43` |
-| 5 Fuerte | 0.015 – 0.020 | 37.8 – 39.4 | `#d7191c` |
-| 6 Severo | ≥ 0.020 | ≥ 39.4 | `#7f0000` |
-
-### Resultados preliminares (calculados por `scripts/prepare_data.py`)
-
-**Gradiente urbano–natural** (distancia al límite del Suelo de Conservación de la CDMX):
-
-| Franja | LST media |
-|---|---|
-| Dentro del Suelo de Conservación (urbanizado) | 29.8 °C |
-| Borde urbano 0–1 km | 32.4 °C |
-| 1–3 km | 33.3 °C |
-| Núcleo > 3 km | 33.8 °C |
-
-La temperatura sube con rapidez en el primer kilómetro fuera del límite y después se estabiliza.
-
-**Por zona:** Oriente 35.6 °C · Centro 33.9 · Periferia (Edomex) 33.8 · Norte 33.6 · Sur 31.6 · Poniente 29.7.
+Puntos calientes antrópicos: Aeropuerto (LST 39.3 °C, DI 29.5) y Central de Abasto (38.4 / 28.9). Puntos calientes naturales: bordes del Cerro de la Estrella y de la Sierra de Santa Catarina. El cruce UTFVI × DI muestra que dos tercios (67 %) del área **sin efecto de isla de calor** está en la clase de DI en que *más del 50 % de la población siente disconfort*.
 
 ---
 
 ## El geoportal
 
-Aplicación **React + TypeScript + Vite** con **MapLibre GL JS**.
+React 18 + TypeScript + Vite con **MapLibre GL JS 5**.
 
-**Modo Recorrido** (*scrollytelling*): 15 capítulos que empiezan con la ciudad y sus polígonos y continúan con el índice UTFVI y la franja de transición, la malla de 500 m en 3D y nueve zonas de interés (Sierra de Guadalupe, barrancas del poniente, Ajusco medio, Xochimilco, Sierra de Santa Catarina, Chapultepec, Aeropuerto, Nezahualcóyotl y Ecatepec). Cada capítulo mueve la cámara, activa sus capas y muestra una tarjeta con cifras leídas de los datos.
+**Recorrido** (17 capítulos): las tres variables; el área de estudio; la LST; los focos calientes antrópicos y naturales; el UTFVI y sus zonas sin estrés; la franja de transición noroeste–sureste; el DI y la humedad; el comparador UTFVI × DI; y una síntesis por localidad.
 
-**Modo Explorar**, con navegación libre:
-- **Panel de capas**: LST continua / UTFVI 6 clases / ninguna; filtro de rango de temperatura («sólo islas de calor», «sólo zonas frescas»); opacidad; malla 500 m 3D; límites (alcaldías, zonas, periferia, Suelo de Conservación, franja de transición, zonas de interés); parques OSM; relieve.
-- **Edificios 3D** de OpenStreetMap, con color neutro o según la temperatura del píxel que ocupan.
-- **Mapas base**: oscuro, claro, calles (OpenStreetMap vía OpenFreeMap), OSM estándar y satélite.
-- **Vista 2D / 3D**, relieve del terreno, tema claro/oscuro.
-- **Simbología dinámica** y lector de temperatura bajo el cursor.
-- Clic en alcaldías, municipios o zonas: ficha con estadísticas.
+**Explorar**:
+- Variable térmica: LST (escala GEE de 10–45 °C o por percentiles), UTFVI (6 clases), DI (6 clases o continuo de 12–34).
+- **Comparador deslizante** entre dos variables.
+- Lectura de LST, UTFVI y DI bajo el cursor.
+- Filtro por rango de valores y opacidad.
+- Malla de 500 m extruida y **edificios 3D** de OSM coloreados con la variable activa.
+- Capas de área de estudio (núcleo urbano, periurbano y rural excluidos, localidades con ficha y población del Censo 2020, densidad, alcaldías).
+- Capas de contexto (HR de ERA5-Land, sitios del artículo, Suelo de Conservación, parques OSM, relieve 3D).
+- Mapas base oscuro, claro, calles, OSM y satélite; tema claro u oscuro.
+- Parámetros de URL para capturas: `?cap=<id del capítulo>&tema=claro|oscuro&base=positron`, o `?modo=explorar`.
 
 ### Estructura
 
 ```
 data/
-  LST_SMW_2022_urb.tif          ráster original
-  vector/                       límites descargados (alcaldías, suelo de conservación, Edomex)
-docs/                           propuesta, reporte e inventario de fuentes
+  LST_SMW_2022_urb.tif      LST (exportada de GEE)
+  aoi/                      polígonos urbano / periurbano / rural (EPSG:32614)
+  era5land/                 HR de ERA5-Land por celda (generada por era5_humedad.py)
+  gee/                      (opcional) rásteres oficiales exportados de GEE
+  vector/                   alcaldías y Suelo de Conservación
+docs/articulo/              apoyo para el manuscrito
 scripts/
-  prepare_data.py               procesa el ráster y genera los datos del portal
+  gee_exportar_capas.js     exporta LST, UTFVI, DI y HR desde Earth Engine
+  era5_humedad.py           reproduce la HR de ERA5-Land (Open-Meteo)
+  prepare_data.py           genera los datos del visor
 web/
-  public/data/                  datos ya procesados (se publican tal cual)
-  src/
-    story.ts                    ← TEXTOS Y CÁMARAS DEL RECORRIDO (editar aquí)
-    map/                        capas MapLibre, paleta, ráster LST
-    components/                 paneles, tarjetas, gráficas, simbología
-.github/workflows/deploy.yml    publicación en GitHub Pages
+  public/data/              datos procesados (se publican tal cual)
+  src/story.ts              ← TEXTOS Y CÁMARAS DEL RECORRIDO
+  src/map/                  capas, paletas, rásteres
+  src/components/           paneles, tarjetas, gráficas, simbología
 ```
 
 ### Datos generados (`web/public/data/`)
 
 | Archivo | Contenido |
 |---|---|
-| `lst_grid.png` | LST cuantizada a 8 bits (0 = sin dato; `T = 10 + (v−1)·0.15` °C). El navegador la colorea al vuelo |
-| `meta.json` | Georreferencia, umbrales UTFVI, estadísticas, perfil de gradiente, histograma |
-| `alcaldias.geojson` | 16 alcaldías + zona + estadísticas |
-| `periferia.geojson` | Municipios del Edomex cubiertos por el ráster + estadísticas |
-| `conservacion.geojson` | Suelo de Conservación CDMX |
-| `transicion.geojson` | Franja de ±1 km del límite del Suelo de Conservación |
-| `malla500.geojson` | Malla de 500 m (UTM 14N) con LST media y clase UTFVI |
-| `zonas.geojson` | Zonas de interés del recorrido + estadísticas |
+| `lst_grid.png`, `di_grid.png` | LST y DI cuantizados a 8 bits (0 = sin dato; `v → off + (v−1)·0.15` °C, con off = 10 para la LST y 5 para el DI). El navegador los colorea al vuelo; el UTFVI se deriva de la LST |
+| `meta.json` | Georreferencia, umbrales y etiquetas, estadísticas, cruce UTFVI × DI, histogramas |
+| `urbano`, `periurbano`, `rural.geojson` | Área de estudio y zonas excluidas |
+| `unidades.geojson` | 23 localidades urbanas con población, densidad y estadísticas |
+| `sitios.geojson` | 9 sitios citados en el artículo, con estadísticas |
+| `humedad.geojson` | Celdas de HR de ERA5-Land (0.1°) |
+| `malla500.geojson` | Malla de 500 m con LST, DI y clases |
+| `alcaldias`, `conservacion.geojson` | Contexto CDMX |
 
 ---
+
+## Cómo actualizar los datos
+
+1. **(Opcional) Exportar desde Earth Engine** con [`scripts/gee_exportar_capas.js`](scripts/gee_exportar_capas.js) (pegarlo en el Code Editor y ejecutar las tareas). En `MODO = 'HR'` (por defecto, funciona desde cualquier cuenta) sólo exporta `HR_2022.tif`. En `MODO = 'TODO'` exporta también `LST_2022.tif`, `UTFVI_2022.tif` y `DI_2022.tif`, pero requiere que el asset de LST sea legible desde la cuenta (compartido por quien lo subió, o subido como asset propio).
+2. Copiar los `.tif` a `data/gee/`. Si existen, `prepare_data.py` los usa tal cual; si no, calcula el UTFVI a partir de la LST y el DI con la HR de `data/era5land/`.
+3. (Sólo sin `HR_2022.tif`) `python scripts/era5_humedad.py`.
+4. `python scripts/prepare_data.py`
+
+Requisitos: Python 3.10+ con `rasterio geopandas numpy shapely pyproj pillow requests`.
 
 ## Uso local
 
-Requisitos: **Node 20+** y, para regenerar datos, **Python 3.10+** con `rasterio geopandas scipy pillow pyproj requests`.
-
 ```bash
-# 1. (opcional) regenerar datos a partir del ráster
-python scripts/prepare_data.py
-
-# 2. levantar el portal
 cd web
 npm install
-npm run dev          # http://localhost:5173/Islas_de_Calor/
-npm run build        # compila en web/dist
+npm run dev        # http://localhost:5173/Islas_de_Calor/
+npm run build      # compila en web/dist
 ```
-
-### Cómo hacer cambios
 
 | Quiero… | Dónde |
 |---|---|
-| Editar textos, títulos o el orden del recorrido | `web/src/story.ts` |
-| Cambiar la cámara de un capítulo | `camera` en `web/src/story.ts` |
-| Reemplazar las zonas de interés | Lista `ZONAS` en `scripts/prepare_data.py` (o reemplazar `zonas.geojson` con polígonos propios que tengan las mismas propiedades) |
-| Cambiar la agrupación de alcaldías en zonas | `ZONA_ALCALDIA` en `scripts/prepare_data.py` |
-| Usar otro ráster (otro año, índice ya calculado) | Reemplazar `data/LST_SMW_2022_urb.tif` y ejecutar `prepare_data.py` |
-| Paleta de colores | `web/src/map/palette.ts` |
+| Editar textos, orden o cámaras del recorrido | `web/src/story.ts` |
+| Cambiar o añadir sitios | `SITIOS` en `scripts/prepare_data.py` |
+| Paletas y escalas | `web/src/map/palette.ts` (y `docs/articulo/estilos/` para QGIS) |
 | Mapas base | `web/src/map/basemaps.ts` |
-
----
 
 ## Publicación
 
-El flujo [`.github/workflows/deploy.yml`](.github/workflows/deploy.yml) compila `web/` y publica `web/dist` en GitHub Pages con cada *push* a `main`.
-
-Configuración (una sola vez): **Settings → Pages → Build and deployment → Source: GitHub Actions**.
-
-Si el repositorio cambia de nombre, actualizar `base` en `web/vite.config.ts`.
-
----
-
-## Pendientes de la versión demo
-
-- [ ] Revisión de los textos del recorrido por los autores.
-- [ ] Polígonos definitivos de las zonas de interés (ahora son círculos de 2 km de **prueba**).
-- [ ] Validar la agrupación de alcaldías en cinco zonas.
-- [ ] Límite de áreas naturales del lado Edomex (Sierra de Guadalupe, Sierra de las Cruces): hoy sólo se usa el Suelo de Conservación de la CDMX.
-- [ ] Incorporar capas complementarias del AHP (renta, conectividad, seguridad, vegetación, servicios).
-- [ ] Escenarios E0 / EH / Eα y mapas de transición de hogares sintéticos.
-- [ ] Cobertura de edificios OSM incompleta en la periferia: valorar otra fuente de huellas (p. ej. Overture/Google Open Buildings).
+[`.github/workflows/deploy.yml`](.github/workflows/deploy.yml) compila `web/` y publica en GitHub Pages con cada *push* a `main`. Configuración (una sola vez): **Settings → Pages → Build and deployment → Source: GitHub Actions**.
 
 ## Fuentes y créditos
 
-- LST: Landsat (USGS/NASA), procesado por el equipo del proyecto con SMW en Google Earth Engine.
+- LST: Landsat 8 Collection 2 Level 2 (USGS/NASA), procesada con SMW en Google Earth Engine.
+- Humedad relativa: ERA5-Land (Copernicus Climate Change Service / ECMWF), vía Google Earth Engine y Open-Meteo.
+- Localidades urbanas y población: Censo de Población y Vivienda 2020, INEGI.
 - Alcaldías y Suelo de Conservación: Portal de Datos Abiertos de la CDMX.
-- Municipios del Estado de México: Marco Geoestadístico INEGI (vía `PhantomInsights/mexico-geojson`).
-- Mapas base: © colaboradores de OpenStreetMap, OpenFreeMap / OpenMapTiles; Esri World Imagery.
-- Elevación: Terrarium (Mapzen / AWS Terrain Tiles).
+- Mapas base: © colaboradores de OpenStreetMap, OpenFreeMap / OpenMapTiles; Esri World Imagery. Elevación: Terrarium (AWS Terrain Tiles).
 
-Licencia: [GPL-3.0](LICENSE).
+Licencia del código: [GPL-3.0](LICENSE).
