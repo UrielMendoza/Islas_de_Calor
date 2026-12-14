@@ -3,6 +3,7 @@ import type { Chapter } from "../story";
 import type { AppData } from "../types";
 import { StoryCard } from "./Cards";
 import { diHex, lstHex } from "../map/palette";
+import { AUTORES_TXT } from "../credits";
 
 /** Markdown mínimo: **negritas** y *cursivas*. */
 export function Rich({ text }: { text: string }) {
@@ -116,6 +117,7 @@ export function StoryPanel({ chapters, active, onActive, data }: Props) {
           </section>
         ))}
         <div className="story-end">
+          <p className="story-authors">{AUTORES_TXT}</p>
           <span className="draft">Borrador · textos para revisión de los autores</span>
         </div>
       </div>

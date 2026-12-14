@@ -364,6 +364,25 @@ button {
 .story-end {
   padding: 30px 0 46vh;
 }
+.story-authors {
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--ink);
+  margin: 0 0 14px;
+}
+.card-authors {
+  font-size: 12.5px;
+  line-height: 1.5;
+  margin: 12px 0 0;
+  color: var(--ink);
+}
+.card-authors span {
+  display: block;
+  font: 500 10px var(--f-mono);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
 .draft {
   font: 500 10.5px var(--f-mono);
   letter-spacing: 0.08em;

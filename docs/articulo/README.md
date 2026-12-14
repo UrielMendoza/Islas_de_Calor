@@ -20,7 +20,7 @@ Esta lista resume la guía para autores, revisada en diciembre de 2026. Conviene
 | Mapa interactivo 2D (modalidad B) con estilos iguales a los del mapa estático | El visor usa las paletas de GEE; los SLD están en `estilos/` |
 | Paquete del mapa con rutas relativas | El visor ya usa rutas relativas (`web/public/data`). Falta armar el paquete descargable (ZIP con datos y estilos) |
 | Metadatos mínimos (título, resumen, palabras clave, diccionario de datos, idioma) y la hoja de metadatos por capa (.xls) | **Pendiente** |
-| Mapa estático en PDF vectorial A3+, 300 dpi, con proyección, datum, cuadrícula, marco de 1 cm y créditos | Hecho en QGIS: [`mapa_estatico/`](mapa_estatico/) (PDF A3 + proyecto `.qgz`). Faltan autores y afiliaciones, que están entre [corchetes] |
+| Mapa estático en PDF vectorial A3+, 300 dpi, con proyección, datum, cuadrícula, marco de 1 cm y créditos | Hecho en QGIS: [`mapa_estatico/`](mapa_estatico/) (PDF A3 + proyecto `.qgz`). Autores incluidos; falta la afiliación (constante `AFILIACION` del script) |
 | Licencia CC BY-NC-SA 4.0 | Falta declararla en el visor y en el repositorio cuando se acepte |
 
 ## Puntos que los autores deben revisar

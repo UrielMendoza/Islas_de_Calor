@@ -114,6 +114,10 @@ npm run build      # compila en web/dist
 
 [`.github/workflows/deploy.yml`](.github/workflows/deploy.yml) compila `web/` y publica en GitHub Pages con cada *push* a `main`. Configuración (una sola vez): **Settings → Pages → Build and deployment → Source: GitHub Actions**.
 
+## Autores
+
+Griselda Berenice Hernández Cruz, Uriel de Jesús Mendoza Castillo, Erik de Valle Salgado, Oliver Xavier López Corona.
+
 ## Fuentes y créditos
 
 - LST: Landsat 8 Collection 2 Level 2 (USGS/NASA), procesada con SMW en Google Earth Engine.

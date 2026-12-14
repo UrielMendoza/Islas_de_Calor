@@ -11,8 +11,7 @@ Salidas (docs/articulo/mapa_estatico/):
     ZMVM_calor_urbano_2022_A3.png     vista previa
 
 Requiere haber ejecutado scripts/prepare_data.py (crea data/derivados/UTFVI_2022.tif
-y DI_2022.tif). Autores y afiliaciones son marcadores [entre corchetes]: editarlos en
-QGIS (Proyecto → Diseños → A3) o en la constante AUTORES de este script.
+y DI_2022.tif). Autores en la constante AUTORES; la afiliación (AFILIACION) se imprime si no está vacía.
 """
 from __future__ import annotations
 
@@ -69,8 +68,8 @@ OUT = ROOT / "docs" / "articulo" / "mapa_estatico"
 NOMBRE = "ZMVM_calor_urbano_2022"
 META = json.loads((ROOT / "web" / "public" / "data" / "meta.json").read_text(encoding="utf-8"))
 
-AUTORES = "[Autoras y autores]"
-AFILIACION = "[Afiliaciones institucionales]"
+AUTORES = "Griselda Berenice Hernández Cruz, Uriel de Jesús Mendoza Castillo, Erik de Valle Salgado y Oliver Xavier López Corona"
+AFILIACION = ""  # p. ej. "Instituto …, UNAM"; si queda vacío no se imprime
 
 FUENTE = "Segoe UI"
 TINTA = QColor("#1d1b18")
@@ -168,6 +167,7 @@ def main() -> None:
         "e índice de disconfort de Thom (DI, con humedad relativa de ERA5-Land) para el núcleo urbano de la "
         "Zona Metropolitana del Valle de México, 21 de marzo a 21 de junio de 2022. Resolución 30 m."
     )
+    md.setAuthor(AUTORES)
     md.setLanguage("spa")
     md.setKeywords({"palabras clave": ["isla de calor urbana", "LST", "UTFVI", "índice de disconfort", "Landsat 8", "ZMVM"]})
     proj.setMetadata(md)
@@ -259,7 +259,7 @@ def main() -> None:
         "Land surface temperature, urban heat island and thermal discomfort in the urban core of the Mexico City Metropolitan Area, spring 2022",
         20, 29.5, 250, 5, fmt(7.5, italic=True, color=GRIS),
     )
-    label(f"{AUTORES} · {AFILIACION}", 20, 35, 250, 5, fmt(7, color=GRIS))
+    label(" · ".join(x for x in (AUTORES, AFILIACION) if x), 20, 35, 250, 5, fmt(7, color=GRIS))
     t = META["total"]
     sin = META["cruce_utfvi_di"][0]
     lectura = (

@@ -2,6 +2,7 @@ import type { Card } from "../story";
 import type { AppData, GeoFC, Stats } from "../types";
 import { DI_COLORS, UTFVI_COLORS, classOf, diHex, lstHex } from "../map/palette";
 import { AOI_COLOR } from "../map/overlays";
+import { AUTORES_TXT } from "../credits";
 import { BigTemp, ClassBar, CrossTab, Histogram, RankBars, diHistColor, fmt, lstHistColor, signed } from "./charts";
 
 /** Área geodésica aproximada (km²) de una colección de polígonos. */
@@ -226,6 +227,9 @@ export function StoryCard({ card, data }: { card: Card; data: AppData }) {
               <dd>Thom · ERA5-Land</dd>
             </div>
           </dl>
+          <p className="card-authors">
+            <span>Autores</span> {AUTORES_TXT}
+          </p>
           <p className="card-note">Visor en desarrollo · versión {m.version}. Textos y cifras sujetos a revisión de los autores.</p>
         </div>
       );
