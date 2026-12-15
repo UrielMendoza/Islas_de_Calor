@@ -396,15 +396,6 @@ button {
   text-transform: uppercase;
   color: var(--muted);
 }
-.draft {
-  font: 500 10.5px var(--f-mono);
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: var(--muted);
-  border: 1px dashed var(--line-2);
-  padding: 6px 10px;
-  border-radius: 6px;
-}
 .story-nav {
   position: absolute;
   bottom: 14px;

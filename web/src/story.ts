@@ -4,8 +4,8 @@ import type { LayerState } from "./types";
  * RECORRIDO NARRATIVO (v0.2, alineado con el borrador del artículo para Terra Digitalis)
  * ------------------------------------------------------------------
  * Cada capítulo define: cámara, capas visibles y texto.
- * Los textos son BORRADORES a partir del artículo y de las estadísticas que calcula
- * scripts/prepare_data.py; deben revisarlos los autores. Las cifras de las tarjetas
+ * Los textos parten del artículo y de las estadísticas que calcula
+ * scripts/prepare_data.py, revisados por los autores. Las cifras de las tarjetas
  * se leen de los datos (no están escritas a mano).
  *
  * Sintaxis de texto: **negritas**, *cursivas* y párrafos como elementos del arreglo.

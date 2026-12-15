@@ -118,7 +118,6 @@ export function StoryPanel({ chapters, active, onActive, data }: Props) {
         ))}
         <div className="story-end">
           <Authors className="story-authors" />
-          <span className="draft">Borrador · textos para revisión de los autores</span>
         </div>
       </div>
       <div className="story-nav">

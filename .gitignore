@@ -12,3 +12,6 @@ data/*.zip
 docs/articulo/capturas/
 *.aux.xml
 data/derivados/terrarium/
+
+# temporales de Office
+~$*

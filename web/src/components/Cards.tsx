@@ -346,7 +346,7 @@ export function StoryCard({ card, data }: { card: Card; data: AppData }) {
             <span>Autores</span>
             <Authors />
           </div>
-          <p className="card-note">Visor en desarrollo · versión {m.version}. Textos y cifras sujetos a revisión de los autores.</p>
+          <p className="card-note">Versión {m.version} · primavera 2022.</p>
         </div>
       );
   }
