@@ -145,8 +145,22 @@
    0.0
   ],
   "icu": 10.3,
-  "di_mayoria": 21.1
+  "di_mayoria": 21.1,
+  "lst_sd": 3.15,
+  "lst_iqr": 3.44,
+  "focos_pct": 5.0,
+  "focos_n": 632,
+  "foco_max_km2": 8.68,
+  "frescos_pct": 5.0,
+  "elev": 2318,
+  "elev_p10": 2236,
+  "elev_p90": 2481,
+  "pend": 5.2,
+  "grad100": -1.6
  },
+ "focos_umbral": 37.1,
+ "frescos_umbral": 27.1,
+ "dem": "Terrarium (AWS Terrain Tiles), z13, remuestreado a 30 m; scripts/dem_terrarium.py",
  "cdmx": {
   "n": 833711,
   "km2": 707.5,

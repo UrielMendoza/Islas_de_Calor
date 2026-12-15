@@ -2,7 +2,7 @@
 
 | Archivo | Contenido |
 |---|---|
-| [`descripcion_visor.md`](descripcion_visor.md) | Descripción breve del visor con los tres ejemplos (corredor industrial, Central de Abasto, zonas de amortiguamiento) |
+| [`descripcion_visor.md`](descripcion_visor.md) | Descripción breve del visor con las cuatro zonas de análisis |
 | [`textos_h_k.md`](textos_h_k.md) | Textos breves de las secciones **viii. Software** (h) y **xi. Diseño del mapa** (k) |
 | [`pies_de_figura.md`](pies_de_figura.md) | Pies de figura en español e inglés para las capturas |
 | [`capturas/`](capturas/) | 9 capturas del visor en alta resolución (3200 × 2000 px) |
@@ -20,7 +20,7 @@ Esta lista resume la guía para autores, revisada en diciembre de 2026. Conviene
 | Mapa interactivo 2D (modalidad B) con estilos iguales a los del mapa estático | El visor usa las paletas de GEE; los SLD están en `estilos/` |
 | Paquete del mapa con rutas relativas | El visor ya usa rutas relativas (`web/public/data`). Falta armar el paquete descargable (ZIP con datos y estilos) |
 | Metadatos mínimos (título, resumen, palabras clave, diccionario de datos, idioma) y la hoja de metadatos por capa (.xls) | **Pendiente** |
-| Mapa estático en PDF vectorial A3+, 300 dpi, con proyección, datum, cuadrícula, marco de 1 cm y créditos | Hecho en QGIS: [`mapa_estatico/`](mapa_estatico/) (PDF A3 + proyecto `.qgz`). Autores incluidos; falta la afiliación (constante `AFILIACION` del script) |
+| Mapa estático en PDF vectorial A3+, 300 dpi, con proyección, datum, cuadrícula, marco de 1 cm y créditos | Hecho en QGIS: [`mapa_estatico/`](mapa_estatico/) (PDF A3 + proyecto `.qgz`). Autores y afiliaciones incluidos |
 | Licencia CC BY-NC-SA 4.0 | Falta declararla en el visor y en el repositorio cuando se acepte |
 
 ## Puntos que los autores deben revisar

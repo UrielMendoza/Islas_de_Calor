@@ -37,7 +37,7 @@ function bar(vals: number[], colors: string[]) {
 function popupHtml(f: MapGeoJSONFeature, meta: Meta) {
   const p = f.properties as Record<string, any>;
   const dif = Number(p.dif);
-  const kicker = p.tipo ? `Sitio · ${p.tipo}` : `Localidad urbana · ${p.ent === "México" ? "Edomex" : "CDMX"}`;
+  const kicker = p.num ? `Zona ${p.num} · ${String(p.tipo).replace(/^zona · /, "")}` : p.tipo ? `Sitio · ${p.tipo}` : `Localidad urbana · ${p.ent === "México" ? "Edomex" : "CDMX"}`;
   const pob = p.pob ? `<span><b>${Number(p.pob).toLocaleString("es-MX")}</b> hab · ${Number(p.dens).toLocaleString("es-MX")} hab/km²</span>` : "";
   return `
     <div class="pop">

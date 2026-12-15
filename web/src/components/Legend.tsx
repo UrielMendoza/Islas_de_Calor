@@ -135,7 +135,7 @@ export function Legend({ layers, data, hover }: { layers: LayerState; data: AppD
           {layers.sitios && (
             <li>
               <i className="sw sw-zona" />
-              Sitio de interés
+              Zona de análisis
             </li>
           )}
           {layers.humedad && (

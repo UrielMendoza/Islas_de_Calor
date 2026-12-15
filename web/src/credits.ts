@@ -1,9 +1,14 @@
 /** Autoría del visor, en el orden del artículo. */
-export const AUTORES = [
-  "Griselda Berenice Hernández Cruz",
-  "Uriel de Jesús Mendoza Castillo",
-  "Erik de Valle Salgado",
-  "Oliver Xavier López Corona",
+export const AFILIACIONES = [
+  "Facultad de Ingeniería, UNAM",
+  "Instituto de Geografía, UNAM",
+  "Instituto de Investigaciones en Matemáticas Aplicadas y en Sistemas (IIMAS), UNAM",
 ];
 
-export const AUTORES_TXT = AUTORES.slice(0, -1).join(", ") + " y " + AUTORES[AUTORES.length - 1];
+/** `af` = número de afiliación (1-based) en AFILIACIONES. */
+export const AUTORES = [
+  { nombre: "Griselda Berenice Hernández Cruz", af: 1 },
+  { nombre: "Uriel de Jesús Mendoza Castillo", af: 2 },
+  { nombre: "Erik de Valle Salgado", af: 1 },
+  { nombre: "Oliver Xavier López Corona", af: 3 },
+];

@@ -49,6 +49,8 @@ export interface Meta {
   edomex: Stats;
   /** filas: clase UTFVI 1–6; columnas: clase DI 1–6; % del área urbana */
   cruce_utfvi_di: number[][];
+  focos_umbral: number;
+  frescos_umbral: number;
   hist_lst: Hist;
   hist_di: Hist;
 }

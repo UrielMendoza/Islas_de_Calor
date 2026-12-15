@@ -144,7 +144,7 @@ export function installOverlays(map: MlMap, d: AppData, grid: ThermalGrid, canva
       id: "sitios-label",
       type: "symbol",
       source: "sitios-pt",
-      layout: { "text-field": ["upcase", ["get", "nombre"]], "text-font": FONT_B, "text-size": 11, "text-letter-spacing": 0.1, "text-max-width": 12, "text-allow-overlap": false },
+      layout: { "text-field": ["upcase", ["case", ["has", "num"], ["concat", ["to-string", ["get", "num"]], " · ", ["get", "nombre"]], ["get", "nombre"]]], "text-font": FONT_B, "text-size": 11, "text-letter-spacing": 0.1, "text-max-width": 12, "text-allow-overlap": false },
       paint: { "text-color": ink, "text-halo-color": halo, "text-halo-width": 2 },
     },
     true,
@@ -204,7 +204,7 @@ export function syncLayers(map: MlMap, s: LayerState, d: AppData, focusSitio: st
   vis(map, "hillshade", s.relieve);
 
   if (map.getLayer("sitios-line")) {
-    map.setPaintProperty("sitios-line", "line-width", ["case", ["==", ["get", "id"], focusSitio ?? ""], 3.2, 1.4]);
+    map.setPaintProperty("sitios-line", "line-width", ["case", ["==", ["get", "id"], focusSitio ?? ""], 3.4, 2]);
     map.setPaintProperty("sitios-line", "line-opacity", focusSitio ? ["case", ["==", ["get", "id"], focusSitio], 1, 0.35] : 0.9);
     map.setPaintProperty("sitios-label", "text-opacity", focusSitio ? ["case", ["==", ["get", "id"], focusSitio], 1, 0.4] : 1);
   }

@@ -28,7 +28,16 @@ El área urbana se delimitó con un enfoque multicriterio (localidades urbanas d
 | Área con efecto ICU fuerte o mayor | 10.3 % |
 | Área con DI ≥ 27 °C (la mayoría sufre disconfort) | 21.1 % |
 
-Puntos calientes antrópicos: Aeropuerto (LST 39.3 °C, DI 29.5) y Central de Abasto (38.4 / 28.9). Puntos calientes naturales: bordes del Cerro de la Estrella y de la Sierra de Santa Catarina. El cruce UTFVI × DI muestra que dos tercios (67 %) del área **sin efecto de isla de calor** está en la clase de DI en que *más del 50 % de la población siente disconfort*.
+Zonas de análisis (fichas temáticas; delimitación en `ZONAS` de `scripts/prepare_data.py`):
+
+| Zona | km² | LST °C (vs media) | RIC LST | DI ≥ 27 | ICU fuerte+ | Focos* |
+|---|---|---|---|---|---|---|
+| 1 Área montañosa del poniente | 254 | 30.3 (−2.9) | 4.1 | 3 % | 2 % | 0.9 % |
+| 2 Zona central | 117 | 32.6 (−0.7) | 2.3 | 7 % | 2 % | 1.0 % |
+| 3 Zona oriente | 203 | 36.0 (+2.8) | 1.4 | 69 % | 32 % | 15.5 % |
+| 4 Zona norte | 84 | 34.5 (+1.2) | 1.8 | 22 % | 13 % | 7.1 % |
+
+\* Área con LST ≥ 37.1 °C (el 5 % más caliente del núcleo urbano). En el poniente la LST baja 1.4 °C por cada 100 m de altitud. Los sitios de la v0.2 (aeropuerto, Central de Abasto, cerros, etc.) se conservan desactivados (`ACTIVAR_SITIOS_V02`). El cruce UTFVI × DI muestra que dos tercios (67 %) del área **sin efecto de isla de calor** está en la clase de DI en que *más del 50 % de la población siente disconfort*.
 
 ---
 
@@ -36,7 +45,7 @@ Puntos calientes antrópicos: Aeropuerto (LST 39.3 °C, DI 29.5) y Central de Ab
 
 React 18 + TypeScript + Vite con **MapLibre GL JS 5**.
 
-**Recorrido** (17 capítulos): las tres variables; el área de estudio; la LST; los focos calientes antrópicos y naturales; el UTFVI y sus zonas sin estrés; la franja de transición noroeste–sureste; el DI y la humedad; el comparador UTFVI × DI; y una síntesis por localidad.
+**Recorrido** (13 capítulos): las tres variables; el área de estudio; la LST, el UTFVI y el DI; el comparador UTFVI × DI; las cuatro fichas temáticas (poniente, centro, oriente, norte) y su comparación; y una síntesis por localidad.
 
 **Explorar**:
 - Variable térmica: LST (escala GEE de 10–45 °C o por percentiles), UTFVI (6 clases), DI (6 clases o continuo de 12–34).
@@ -62,6 +71,7 @@ docs/articulo/              apoyo para el manuscrito
 scripts/
   gee_exportar_capas.js     exporta LST, UTFVI, DI y HR desde Earth Engine
   era5_humedad.py           reproduce la HR de ERA5-Land (Open-Meteo)
+  dem_terrarium.py          elevación a 30 m (Terrarium) para delimitar las zonas
   prepare_data.py           genera los datos del visor
 web/
   public/data/              datos procesados (se publican tal cual)
@@ -90,7 +100,7 @@ web/
 1. **(Opcional) Exportar desde Earth Engine** con [`scripts/gee_exportar_capas.js`](scripts/gee_exportar_capas.js) (pegarlo en el Code Editor y ejecutar las tareas). En `MODO = 'HR'` (por defecto, funciona desde cualquier cuenta) sólo exporta `HR_2022.tif`. En `MODO = 'TODO'` exporta también `LST_2022.tif`, `UTFVI_2022.tif` y `DI_2022.tif`, pero requiere que el asset de LST sea legible desde la cuenta (compartido por quien lo subió, o subido como asset propio).
 2. Copiar los `.tif` a `data/gee/`. Si existen, `prepare_data.py` los usa tal cual; si no, calcula el UTFVI a partir de la LST y el DI con la HR de `data/era5land/`.
 3. (Sólo sin `HR_2022.tif`) `python scripts/era5_humedad.py`.
-4. `python scripts/prepare_data.py`
+4. `python scripts/dem_terrarium.py` (una vez) y `python scripts/prepare_data.py`
 
 Requisitos: Python 3.10+ con `rasterio geopandas numpy shapely pyproj pillow requests`.
 
@@ -106,7 +116,7 @@ npm run build      # compila en web/dist
 | Quiero… | Dónde |
 |---|---|
 | Editar textos, orden o cámaras del recorrido | `web/src/story.ts` |
-| Cambiar o añadir sitios | `SITIOS` en `scripts/prepare_data.py` |
+| Cambiar las zonas de análisis | `ZONAS` en `scripts/prepare_data.py` (los sitios de la v0.2 están en `SITIOS`, desactivados) |
 | Paletas y escalas | `web/src/map/palette.ts` (y `docs/articulo/estilos/` para QGIS) |
 | Mapas base | `web/src/map/basemaps.ts` |
 
@@ -116,7 +126,10 @@ npm run build      # compila en web/dist
 
 ## Autores
 
-Griselda Berenice Hernández Cruz, Uriel de Jesús Mendoza Castillo, Erik de Valle Salgado, Oliver Xavier López Corona.
+- Griselda Berenice Hernández Cruz — Facultad de Ingeniería, UNAM
+- Uriel de Jesús Mendoza Castillo — Instituto de Geografía, UNAM
+- Erik de Valle Salgado — Facultad de Ingeniería, UNAM
+- Oliver Xavier López Corona — Instituto de Investigaciones en Matemáticas Aplicadas y en Sistemas (IIMAS), UNAM
 
 ## Fuentes y créditos
 

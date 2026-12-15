@@ -370,6 +370,19 @@ button {
   color: var(--ink);
   margin: 0 0 14px;
 }
+.authors-names {
+  margin: 0;
+}
+.authors-names sup {
+  font-size: 0.7em;
+  margin-left: 1px;
+}
+.authors-aff {
+  margin: 6px 0 0;
+  padding-left: 1.3em;
+  font-size: 0.86em;
+  color: var(--muted);
+}
 .card-authors {
   font-size: 12.5px;
   line-height: 1.5;
@@ -510,6 +523,74 @@ button {
 }
 .facts.is-big dd {
   font-size: 22px;
+}
+.facts dd small {
+  display: block;
+  font: 400 10px var(--f-mono);
+  color: var(--muted);
+  margin-top: 1px;
+}
+.card-sub {
+  margin-top: 10px;
+}
+.card-sub > .facts:first-child {
+  margin-top: 0;
+  padding-top: 0;
+  border-top: 0;
+}
+.ztable {
+  width: 100%;
+  border-collapse: collapse;
+  font: 500 11.5px var(--f-mono);
+}
+.ztable th {
+  font: 500 9px var(--f-mono);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--muted);
+  text-align: right;
+  padding: 0 0 6px 6px;
+  border-bottom: 1px solid var(--line);
+  white-space: pre-line;
+  vertical-align: bottom;
+}
+.ztable th:first-child,
+.ztable td:first-child {
+  text-align: left;
+  padding-left: 0;
+}
+.ztable td {
+  text-align: right;
+  padding: 7px 0 7px 6px;
+  border-bottom: 1px solid var(--line);
+  white-space: nowrap;
+}
+.ztable td:first-child {
+  font-family: var(--f-sans, inherit);
+  white-space: normal;
+}
+.ztable .dot {
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  margin-right: 4px;
+  vertical-align: 1px;
+}
+.ztable tr.is-total td {
+  color: var(--muted);
+  border-bottom: 0;
+}
+.znum {
+  display: inline-grid;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  margin-right: 6px;
+  border-radius: 50%;
+  background: var(--ink);
+  color: var(--bg, #fff);
+  font: 600 9.5px var(--f-mono);
 }
 .classbar-track {
   display: flex;

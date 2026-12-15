@@ -160,7 +160,7 @@ export function LayerPanel({ layers, set, basemap, setBasemap, data, onSitio, on
         <section className="pgroup">
           <h4>Contexto</h4>
           <Toggle on={layers.humedad} label="Humedad relativa ERA5-Land" hint="Entrada del DI · celdas 0.1°" swatch={<i className="sw sw-hr" />} onChange={(v) => set({ humedad: v })} />
-          <Toggle on={layers.sitios} label="Sitios del artículo" swatch={<i className="sw sw-zona" />} onChange={(v) => set({ sitios: v })} />
+          <Toggle on={layers.sitios} label="Zonas de análisis" swatch={<i className="sw sw-zona" />} onChange={(v) => set({ sitios: v })} />
           <Toggle on={layers.sc} label="Suelo de Conservación" swatch={<i className="sw sw-sc" />} onChange={(v) => set({ sc: v })} />
           <Toggle on={layers.verde} label="Parques y vegetación (OSM)" swatch={<i className="sw sw-verde" />} onChange={(v) => set({ verde: v })} />
           <Toggle on={layers.relieve} label="Relieve 3D y sombreado" hint="Modelo de elevación Terrarium" onChange={(v) => set({ relieve: v })} />
@@ -179,12 +179,13 @@ export function LayerPanel({ layers, set, basemap, setBasemap, data, onSitio, on
         </section>
 
         <section className="pgroup">
-          <h4>Ir a sitio</h4>
+          <h4>Ir a zona</h4>
           <ul className="zlist">
             {data.sitios.features.map((f) => (
               <li key={f.properties.id}>
                 <button onClick={() => onSitio(f.properties.id)}>
                   <span>
+                    {f.properties.num ? `${f.properties.num}. ` : ""}
                     {f.properties.nombre}
                     <small>{f.properties.tipo}</small>
                   </span>

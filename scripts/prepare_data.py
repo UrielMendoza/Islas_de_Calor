@@ -16,6 +16,7 @@ Entradas
   data/era5land/hr_2022_primavera_18utc.csv HR por celda ERA5-Land (si no hay HR_2022.tif)
   data/aoi/{Urb,PeriUrb,Rur}_32614.shp      delimitación urbana, periurbana y rural del proyecto
   data/vector/*.geojson                     alcaldías, Suelo de Conservación, municipios Edomex
+  data/derivados/DEM_30m.tif                elevación (scripts/dem_terrarium.py) para las zonas
 
 Salida (web/public/data/)
   lst_grid.png   LST cuantizada 8 bits   (0 = sin dato; T  = 10 + (v−1)·0.15 °C)
@@ -27,7 +28,8 @@ Salida (web/public/data/)
   conservacion.geojson  Suelo de Conservación CDMX (contexto)
   humedad.geojson    celdas ERA5-Land con HR
   malla500.geojson   malla de 500 m con LST, UTFVI y DI medios
-  sitios.geojson     sitios citados en los resultados del artículo, con estadísticas
+  sitios.geojson     zonas de análisis (fichas temáticas) con estadísticas; los sitios de la v0.2
+                     se conservan con activo=false (el visor y el mapa estático los ocultan)
 
 Uso:  python scripts/prepare_data.py
 """
@@ -52,6 +54,7 @@ ROOT = Path(__file__).resolve().parents[1]
 RASTER = ROOT / "data" / "LST_SMW_2022_urb.tif"
 GEE = ROOT / "data" / "gee"
 DER = ROOT / "data" / "derivados"   # UTFVI y DI continuos (GeoTIFF) para QGIS
+DEM = DER / "DEM_30m.tif"           # elevación (scripts/dem_terrarium.py)
 ERA5 = ROOT / "data" / "era5land" / "hr_2022_primavera_18utc.csv"
 AOI = ROOT / "data" / "aoi"
 VEC = ROOT / "data" / "vector"
@@ -80,7 +83,30 @@ DI_CLASES = [
 DI_PALETA = ["#2b83ba", "#abdda4", "#ffffbf", "#fdae61", "#d7191c", "#7f0000"]
 LST_PALETA = ["#0000ff", "#04824b", "#ffff00", "#ffae00", "#ff0000"]  # código LST, min 10 max 45
 
-# Sitios mencionados en la sección de Resultados del borrador (centro + radio, para estadísticas)
+# Zonas de análisis (fichas temáticas del artículo, dic-2026). Cada zona es la intersección del
+# núcleo urbano con unas alcaldías/municipios y un criterio de altitud (DEM_30m.tif):
+#   adm     alcaldías o municipios (campo NOMGEO de data/vector)
+#   z_min / z_max  altitud mínima / máxima en m s. n. m.
+#   lon_max / lat_max  límites geográficos opcionales
+# lon/lat: punto de la etiqueta y centro de la cámara del visor.
+ZONAS = [
+    dict(id="poniente", n=1, nombre="Área montañosa del poniente", tipo="zona · relieve",
+         z_min=2350, lon_max=-99.17, lat_max=19.62, lon=-99.262, lat=19.362,
+         criterio="núcleo urbano a 2350 m o más, al oeste de 99.17° O (Sierra de las Cruces)"),
+    dict(id="centro", n=2, nombre="Zona central", tipo="zona · amortiguamiento",
+         adm=["Benito Juárez", "Coyoacán", "Miguel Hidalgo"], excluir="poniente", lon=-99.165, lat=19.368,
+         criterio="Benito Juárez, Coyoacán y Miguel Hidalgo, sin la parte montañosa"),
+    dict(id="oriente", n=3, nombre="Zona oriente", tipo="zona · planicie lacustre",
+         adm=["Iztapalapa", "Iztacalco", "Venustiano Carranza", "Nezahualcóyotl"], z_max=2280, lon=-99.045, lat=19.385,
+         criterio="Iztapalapa, Iztacalco, Venustiano Carranza y Nezahualcóyotl bajo 2280 m (sin sierras ni cerros)"),
+    dict(id="norte", n=4, nombre="Zona norte", tipo="zona · industrial",
+         adm=["Tlalnepantla de Baz", "Azcapotzalco"], z_max=2300, lon=-99.19, lat=19.515,
+         criterio="Tlalnepantla de Baz y Azcapotzalco bajo 2300 m (sin la Sierra de Guadalupe)"),
+]
+
+# Sitios de la v0.2 (centro + radio). Se conservan desactivados por si se retoman:
+# cambiar ACTIVAR_SITIOS_V02 a True los vuelve a publicar como activos.
+ACTIVAR_SITIOS_V02 = False
 SITIOS = [
     dict(id="aeropuerto", nombre="Aeropuerto Internacional", lon=-99.072, lat=19.436, r=1500, tipo="antrópico"),
     dict(id="abasto", nombre="Central de Abasto", lon=-99.091, lat=19.372, r=900, tipo="antrópico"),
@@ -213,6 +239,8 @@ def main() -> None:
     for f in ("lst_grid.png", "di_grid.png"):
         print(f"  {f:22s} {(OUT/f).stat().st_size/1024:7.0f} KB")
 
+    p95, p5 = np.percentile(v, 95), np.percentile(v, 5)  # umbrales de foco cálido / zona fresca
+
     def stats(mask: np.ndarray) -> dict | None:
         m = mask & valid
         n = int(m.sum())
@@ -308,8 +336,87 @@ def main() -> None:
         )
     write_fc("malla500.geojson", feats)
 
-    # ---------- sitios del artículo
+    # ---------- zonas de análisis (fichas temáticas)
+    from rasterio.features import shapes
+    from scipy import ndimage
+    from shapely.geometry import shape as to_shape
+
+    if not DEM.exists():
+        raise SystemExit("Falta data/derivados/DEM_30m.tif: ejecute antes  python scripts/dem_terrarium.py")
+    with rasterio.open(DEM) as s:
+        dem = s.read(1).astype("float64")
+    gy, gx = np.gradient(dem, px_y, px_x)
+    pend = np.degrees(np.arctan(np.hypot(gx, gy)))
+    lon_px = tr.c + (np.arange(W) + 0.5) * tr.a
+    lat_px = tr.f + (np.arange(H) + 0.5) * tr.e
+    adm = gpd.GeoDataFrame(
+        __import__("pandas").concat([alc[["NOMGEO", "geometry"]], gpd.read_file(VEC / "municipios_edomex_zmvm.geojson").to_crs(4326)[["NOMGEO", "geometry"]]]),
+        crs=4326,
+    )
+    min_foco = max(1, round(0.01 / km2_px))  # foco: ≥ 1 ha continua con LST ≥ P95 urbano
+
+    def extra(m: np.ndarray) -> dict:
+        t, e = lst[m], dem[m]
+        hot = m & (lst >= p95)
+        lab, _ = ndimage.label(hot)
+        tam = np.bincount(lab.ravel())[1:]
+        tam = tam[tam >= min_foco]
+        b = np.polyfit(e, t, 1)[0] * 100 if e.std() > 5 else None
+        return dict(
+            lst_sd=r1(t.std(), 2),
+            lst_iqr=r1(np.subtract(*np.percentile(t, [75, 25])), 2),
+            focos_pct=r1(100 * hot.sum() / m.sum()),
+            focos_n=int(tam.size),
+            foco_max_km2=r1(tam.max() * km2_px, 2) if tam.size else 0,
+            frescos_pct=r1(100 * (m & (lst <= p5)).sum() / m.sum()),
+            elev=round(float(e.mean())),
+            elev_p10=round(float(np.percentile(e, 10))),
+            elev_p90=round(float(np.percentile(e, 90))),
+            pend=r1(pend[m].mean()),
+            grad100=r1(b, 2) if b is not None else None,
+        )
+
+    def poligono(m: np.ndarray):
+        # contorno legible: bloques de 5×5 píxeles (≈150 m), cierre morfológico y sin piezas < 0.25 km²
+        k = 5
+        hh, ww = H // k * k, W // k * k
+        g = m[:hh, :ww].reshape(hh // k, k, ww // k, k).mean(axis=(1, 3)) >= 0.4
+        g = ndimage.binary_fill_holes(ndimage.binary_closing(g, iterations=2))
+        trk = tr * rasterio.Affine.scale(k)
+        polys = [to_shape(gm) for gm, val in shapes(g.astype("uint8"), mask=g, transform=trk) if val == 1]
+        u = unary_union(polys)
+        parts = getattr(u, "geoms", [u])
+        u = unary_union([q for q in parts if q.area / (abs(trk.a * trk.e)) * km2_px * k * k >= 0.25])
+        return u.simplify(0.0006)
+
+    masks = {}
     feats = []
+    print(f"   zonas: foco = LST ≥ {p95:.1f} °C (P95 urbano), fresco = LST ≤ {p5:.1f} °C (P5)")
+    for z in ZONAS:
+        m = valid.copy()
+        if "adm" in z:
+            g = adm[adm.NOMGEO.isin(z["adm"])].geometry
+            assert len(g) == len(z["adm"]), (z["id"], z["adm"])
+            m &= rasterize([(x, 1) for x in g], out_shape=(H, W), transform=tr, fill=0, dtype="uint8").astype(bool)
+        if "z_min" in z:
+            m &= dem >= z["z_min"]
+        if "z_max" in z:
+            m &= dem < z["z_max"]
+        if "lon_max" in z:
+            m &= lon_px[None, :] < z["lon_max"]
+        if "lat_max" in z:
+            m &= lat_px[:, None] < z["lat_max"]
+        if "excluir" in z:
+            m &= ~masks[z["excluir"]]
+        masks[z["id"]] = m
+        s, x = stats(m), extra(m)
+        props = dict(id=z["id"], num=z["n"], nombre=z["nombre"], tipo=z["tipo"], criterio=z["criterio"], activo=True, lon=z["lon"], lat=z["lat"], **s, **x)
+        feats.append(dict(type="Feature", geometry=round_coords(poligono(m)), properties=props))
+        print(f"   {z['nombre']:30s} {s['km2']:6} km²  LST {s['lst']:5} ({s['dif']:+.1f})  RIC {x['lst_iqr']:4}  DI {s['di']:5}  DI≥27 {s['di_mayoria']:5}%  "
+              f"ICU {s['icu']:5}%  focos {x['focos_pct']:4}% ({x['focos_n']})  frescos {x['frescos_pct']:4}%  z {x['elev']} m  grad {x['grad100']}")
+    zonas_tot = extra(valid)
+
+    # ---------- sitios de la v0.2 (desactivados)
     for z in SITIOS:
         if "linea" in z:  # franja alrededor de un eje
             eje = LineString([to_utm.transform(x, y) for x, y in z["linea"]])
@@ -319,7 +426,7 @@ def main() -> None:
             circ = gpd.GeoSeries([Point(cx, cy).buffer(z["r"], 48)], crs=UTM).to_crs(4326).iloc[0]
         m = rasterize([(circ, 1)], out_shape=(H, W), transform=tr, fill=0, dtype="uint8").astype(bool)
         s = stats(m)
-        feats.append(dict(type="Feature", geometry=round_coords(circ), properties=dict(id=z["id"], nombre=z["nombre"], tipo=z["tipo"], lon=z["lon"], lat=z["lat"], **s)))
+        feats.append(dict(type="Feature", geometry=round_coords(circ), properties=dict(id=z["id"], nombre=z["nombre"], tipo=z["tipo"], activo=ACTIVAR_SITIOS_V02, lon=z["lon"], lat=z["lat"], **s)))
         print(f"   {z['nombre']:36s} LST {s['lst']:5} ({s['dif']:+.1f})  DI {s['di']:5}  ICU(F+) {s['icu']:5}%  DI≥27 {s['di_mayoria']:5}%")
     write_fc("sitios.geojson", feats)
 
@@ -366,7 +473,10 @@ def main() -> None:
         utfvi=dict(umbrales=UTFVI_UMBRALES, umbrales_c=umbrales_c, icu=UTFVI_ICU, eco=UTFVI_ECO, paleta=UTFVI_PALETA),
         di_def=dict(umbrales=DI_UMBRALES, clases=DI_CLASES, paleta=DI_PALETA),
         lst_def=dict(paleta=LST_PALETA, min=10, max=45),
-        total=stats(valid),
+        total=dict(**stats(valid), **zonas_tot),
+        focos_umbral=r1(p95),
+        frescos_umbral=r1(p5),
+        dem="Terrarium (AWS Terrain Tiles), z13, remuestreado a 30 m; scripts/dem_terrarium.py",
         cdmx=stats(cdmx),
         edomex=stats(edomex),
         cruce_utfvi_di=cross,

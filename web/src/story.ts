@@ -9,7 +9,12 @@ import type { LayerState } from "./types";
  * se leen de los datos (no están escritas a mano).
  *
  * Sintaxis de texto: **negritas**, *cursivas* y párrafos como elementos del arreglo.
- * La cámara puede apuntar a un sitio (`sitio`), que aporta el centro.
+ * La cámara puede apuntar a un sitio o zona (`sitio`), que aporta el centro.
+ *
+ * Zonas de análisis (dic-2026): las cuatro fichas temáticas de los autores. Los capítulos de
+ * los sitios de la v0.2 están en CAPITULOS_ARCHIVADOS, al final, y no se muestran. Para
+ * recuperarlos: ACTIVAR_SITIOS_V02 = True en scripts/prepare_data.py y mover los capítulos
+ * de vuelta a CHAPTERS.
  */
 
 export type Card =
@@ -21,6 +26,8 @@ export type Card =
   | { kind: "cruce" }
   | { kind: "unidades" }
   | { kind: "sitio"; id: string }
+  | { kind: "zona"; id: string }
+  | { kind: "zonas" }
   | { kind: "cierre" };
 
 export interface ChapterCamera {
@@ -111,6 +118,142 @@ export const CHAPTERS: Chapter[] = [
     card: { kind: "lst" },
   },
   {
+    id: "utfvi",
+    kicker: "Variable 2 · UTFVI",
+    title: "El efecto de isla de calor",
+    body: [
+      "El **índice de varianza del campo térmico urbano (UTFVI)** compara cada píxel con la temperatura media del área urbana: *UTFVI = (LST − LST media) / LST media*, con temperaturas en kelvin. El signo indica si el píxel está por encima o por debajo de la media; la magnitud, cuánto.",
+      "Se clasifica en seis clases según Sobrino e Irakulis (2020). Cada clase tiene un nivel de **efecto de isla de calor** y una **calidad ecológica** asociada. Como el índice es relativo a la media, un píxel puede tener una LST alta y, aun así, **no tener efecto de isla de calor**.",
+    ],
+    camera: FULL,
+    layers: { ...BASE, thermal: "utfvi", sitios: true },
+    card: { kind: "utfvi" },
+  },
+  {
+    id: "di",
+    kicker: "Variable 3 · DI",
+    title: "El disconfort de la población",
+    body: [
+      "El **índice de disconfort de Thom (DI)** combina la temperatura con la **humedad relativa (HR)**: *DI = T − 0.55 · (1 − 0.01 · HR) · (T − 14.5)*. Aquí T es la LST y la HR proviene de **ERA5-Land**, a las 18 UTC (12 h local), con la mediana de abril a junio de 2022.",
+      "Las celdas de HR, de unos 9 km, se muestran sobre el mapa. Como la primavera del valle es seca, la HR corrige poco la temperatura y el DI conserva el patrón espacial de la LST. Lo que cambia es la lectura: el DI se interpreta en **clases de efecto sobre la población**.",
+    ],
+    camera: { ...FULL, zoom: 9.8 },
+    layers: { ...BASE, thermal: "di", humedad: true },
+    card: { kind: "di" },
+    rail: "di",
+  },
+  {
+    id: "cruce",
+    kicker: "Comparación",
+    title: "Sin isla de calor no significa sin disconfort",
+    body: [
+      "Arrastre el divisor para comparar el **UTFVI** (izquierda) con el **DI** (derecha). La matriz cruza ambas clasificaciones píxel a píxel.",
+      "El hallazgo central es que una buena parte del área **sin efecto de isla de calor** está en la clase de DI en la que **más del 50 % de la población siente disconfort**. El UTFVI es relativo a la media urbana; el DI se lee en valores absolutos. Por eso un mapa de isla de calor no sustituye a uno de disconfort.",
+    ],
+    camera: { center: [-99.12, 19.4], zoom: 10.6, pitch: 0, bearing: 0 },
+    layers: { ...BASE, thermal: "utfvi", compare: "di" },
+    card: { kind: "cruce" },
+    rail: "di",
+  },
+  {
+    id: "poniente",
+    kicker: "Ficha temática 1",
+    title: "Área montañosa del poniente",
+    body: [
+      "Este sector de la CDMX y del área conurbada presenta las **mayores altitudes** y un **relieve abrupto**. Los índices UTFVI y DI presentan aquí las clases más estables, o normales, en comparación con el resto de la cuenca.",
+      "La elevación topográfica y las cubiertas forestales favorecen el equilibrio térmico de la superficie terrestre. Se establece un entorno térmico muy bien delimitado por los bordes de la sierra.",
+    ],
+    sitio: "poniente",
+    camera: { zoom: 11.4, pitch: 60, bearing: 60 },
+    layers: SITIO("utfvi", { relieve: true, edificios: false }),
+    card: { kind: "zona", id: "poniente" },
+  },
+  {
+    id: "centro",
+    kicker: "Ficha temática 2",
+    title: "Zona central",
+    body: [
+      "En las alcaldías de la zona centro (Coyoacán, Benito Juárez y algunos sitios de Miguel Hidalgo) existe una **zona urbana densa** intercalada con vialidades y presencia de **áreas verdes**.",
+      "El patrón térmico de la zona urbana se puede contrastar con la **atenuación de la LST** debida a la cobertura vegetal local. Esta característica genera un sitio térmico homogéneo en la zona centro de la CDMX.",
+    ],
+    sitio: "centro",
+    camera: { zoom: 11.5, pitch: 45, bearing: -10 },
+    layers: SITIO("lst", { verde: true, edificios: false }),
+    card: { kind: "zona", id: "centro" },
+  },
+  {
+    id: "oriente",
+    kicker: "Ficha temática 3",
+    title: "Zona oriente",
+    body: [
+      "Este sector concentra las **estimaciones más altas de UTFVI y DI**. Es una extensión amplia que comprende la **planicie lacustre** de la cuenca.",
+      "En este sitio se presenta la mayor exposición solar debido a las áreas amplias sin cobertura vegetal. Las estimaciones de temperatura superficial ponen en evidencia una mayor **acumulación y liberación de calor**, relacionadas con las características del suelo y el tipo de cobertura.",
+    ],
+    sitio: "oriente",
+    camera: { zoom: 11.6, pitch: 50, bearing: -25 },
+    layers: SITIO("di", { edificios: false }),
+    card: { kind: "zona", id: "oriente" },
+    rail: "di",
+  },
+  {
+    id: "norte",
+    kicker: "Ficha temática 4",
+    title: "Zona norte",
+    body: [
+      "En el **corredor industrial** y el **relleno sanitario de Tlalnepantla** existen focos de anomalías térmicas. Este resultado se origina por la convergencia de naves industriales, superficies pavimentadas y escasa vegetación.",
+      "Existe un **núcleo antrópico-productivo focalizado**. Este fenómeno es distinto al que se experimenta en la zona oriente.",
+    ],
+    sitio: "norte",
+    camera: { zoom: 11.7, pitch: 50, bearing: -25 },
+    layers: SITIO("lst", { edificios: false }),
+    card: { kind: "zona", id: "norte" },
+  },
+  {
+    id: "zonas",
+    kicker: "Comparación de zonas",
+    title: "Cuatro entornos térmicos",
+    body: [
+      "La tabla resume las cuatro zonas frente a todo el núcleo urbano. El **oriente** es cálido de forma **extensa**: casi no tiene superficies frescas y la mayor parte de su área está en la clase de DI en que la mayoría de la población sufre disconfort.",
+      "El **norte** es menos cálido en promedio, pero reúne **focos** (superficies continuas en el 5 % más caliente de la ciudad) alrededor de naves y patios industriales. El **poniente** se enfría con la altitud y el **centro** queda cerca de la media, con poco efecto de isla de calor.",
+    ],
+    camera: { center: [-99.15, 19.42], zoom: 10.3, pitch: 0, bearing: 0 },
+    layers: { ...BASE, thermal: "utfvi", sitios: true },
+    card: { kind: "zonas" },
+  },
+  {
+    id: "unidades",
+    kicker: "Síntesis por localidad",
+    title: "Dónde coinciden calor, isla de calor y población",
+    body: [
+      "La malla de 500 m en 3D resume el DI: la altura y el color crecen con el disconfort. Las localidades urbanas del oriente, como Venustiano Carranza, Nezahualcóyotl e Iztapalapa, combinan la mayor proporción de área con efecto de isla de calor fuerte o mayor y **alta densidad de población**.",
+      "Haga clic en cualquier localidad para ver su ficha con las tres variables y su población (Censo 2020).",
+    ],
+    camera: { center: [-99.08, 19.4], zoom: 10.4, pitch: 55, bearing: -20 },
+    layers: { ...BASE, thermal: "dic", malla: true, unidades: true },
+    card: { kind: "unidades" },
+    rail: "di",
+  },
+  {
+    id: "cierre",
+    kicker: "Usar el visor",
+    title: "Explore por su cuenta",
+    body: [
+      "En **Explorar** puede cambiar de variable, activar el comparador, filtrar por rango de valores, colorear los edificios 3D con cualquiera de las tres variables y consultar el valor de cada píxel con el cursor.",
+      "Los datos y los scripts de procesamiento (Google Earth Engine y Python) están en el repositorio del proyecto.",
+    ],
+    camera: FULL,
+    layers: { ...BASE, sitios: true, unidades: true },
+    card: { kind: "cierre" },
+  },
+];
+
+/**
+ * Capítulos de los sitios de la v0.2 (aeropuerto, Central de Abasto, corredor, cerros,
+ * Benito Juárez–Coyoacán, Chapultepec, Iztacalco, Ecatepec). No se muestran; se conservan
+ * para poder reactivarlos (ver nota al inicio del archivo).
+ */
+export const CAPITULOS_ARCHIVADOS: Chapter[] = [
+  {
     id: "aeropuerto",
     kicker: "Punto caliente antrópico",
     title: "Aeropuerto Internacional",
@@ -177,18 +320,6 @@ export const CHAPTERS: Chapter[] = [
     card: { kind: "sitio", id: "catarina" },
   },
   {
-    id: "utfvi",
-    kicker: "Variable 2 · UTFVI",
-    title: "El efecto de isla de calor",
-    body: [
-      "El **índice de varianza del campo térmico urbano (UTFVI)** compara cada píxel con la temperatura media del área urbana: *UTFVI = (LST − LST media) / LST media*, con temperaturas en kelvin. El signo indica si el píxel está por encima o por debajo de la media; la magnitud, cuánto.",
-      "Se clasifica en seis clases según Sobrino e Irakulis (2020). Cada clase tiene un nivel de **efecto de isla de calor** y una **calidad ecológica** asociada. Como el índice es relativo a la media, un píxel puede tener una LST alta y, aun así, **no tener efecto de isla de calor**.",
-    ],
-    camera: FULL,
-    layers: { ...BASE, thermal: "utfvi", sitios: true },
-    card: { kind: "utfvi" },
-  },
-  {
     id: "bj",
     kicker: "Zona de amortiguamiento",
     title: "Benito Juárez y Coyoacán",
@@ -238,56 +369,5 @@ export const CHAPTERS: Chapter[] = [
     camera: { zoom: 12.4, pitch: 45, bearing: 10 },
     layers: SITIO("utfvi", { edificios: false }),
     card: { kind: "sitio", id: "ecatepec" },
-  },
-  {
-    id: "di",
-    kicker: "Variable 3 · DI",
-    title: "El disconfort de la población",
-    body: [
-      "El **índice de disconfort de Thom (DI)** combina la temperatura con la **humedad relativa (HR)**: *DI = T − 0.55 · (1 − 0.01 · HR) · (T − 14.5)*. Aquí T es la LST y la HR proviene de **ERA5-Land**, a las 18 UTC (12 h local), con la mediana de abril a junio de 2022.",
-      "Las celdas de HR, de unos 9 km, se muestran sobre el mapa. Como la primavera del valle es seca, la HR corrige poco la temperatura y el DI conserva el patrón espacial de la LST. Lo que cambia es la lectura: el DI se interpreta en **clases de efecto sobre la población**.",
-    ],
-    camera: { ...FULL, zoom: 9.8 },
-    layers: { ...BASE, thermal: "di", humedad: true },
-    card: { kind: "di" },
-    rail: "di",
-  },
-  {
-    id: "cruce",
-    kicker: "Comparación",
-    title: "Sin isla de calor no significa sin disconfort",
-    body: [
-      "Arrastre el divisor para comparar el **UTFVI** (izquierda) con el **DI** (derecha). La matriz cruza ambas clasificaciones píxel a píxel.",
-      "El hallazgo central es que una buena parte del área **sin efecto de isla de calor** está en la clase de DI en la que **más del 50 % de la población siente disconfort**. El UTFVI es relativo a la media urbana; el DI se lee en valores absolutos. Por eso un mapa de isla de calor no sustituye a uno de disconfort.",
-    ],
-    camera: { center: [-99.12, 19.4], zoom: 10.6, pitch: 0, bearing: 0 },
-    layers: { ...BASE, thermal: "utfvi", compare: "di" },
-    card: { kind: "cruce" },
-    rail: "di",
-  },
-  {
-    id: "unidades",
-    kicker: "Síntesis por localidad",
-    title: "Dónde coinciden calor, isla de calor y población",
-    body: [
-      "La malla de 500 m en 3D resume el DI: la altura y el color crecen con el disconfort. Las localidades urbanas del oriente, como Venustiano Carranza, Nezahualcóyotl e Iztapalapa, combinan la mayor proporción de área con efecto de isla de calor fuerte o mayor y **alta densidad de población**.",
-      "Haga clic en cualquier localidad para ver su ficha con las tres variables y su población (Censo 2020).",
-    ],
-    camera: { center: [-99.08, 19.4], zoom: 10.4, pitch: 55, bearing: -20 },
-    layers: { ...BASE, thermal: "dic", malla: true, unidades: true },
-    card: { kind: "unidades" },
-    rail: "di",
-  },
-  {
-    id: "cierre",
-    kicker: "Usar el visor",
-    title: "Explore por su cuenta",
-    body: [
-      "En **Explorar** puede cambiar de variable, activar el comparador, filtrar por rango de valores, colorear los edificios 3D con cualquiera de las tres variables y consultar el valor de cada píxel con el cursor.",
-      "Los datos y los scripts de procesamiento (Google Earth Engine y Python) están en el repositorio del proyecto.",
-    ],
-    camera: FULL,
-    layers: { ...BASE, sitios: true, unidades: true },
-    card: { kind: "cierre" },
   },
 ];

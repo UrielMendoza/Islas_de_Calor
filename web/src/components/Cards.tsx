@@ -2,7 +2,7 @@ import type { Card } from "../story";
 import type { AppData, GeoFC, Stats } from "../types";
 import { DI_COLORS, UTFVI_COLORS, classOf, diHex, lstHex } from "../map/palette";
 import { AOI_COLOR } from "../map/overlays";
-import { AUTORES_TXT } from "../credits";
+import { Authors } from "./Authors";
 import { BigTemp, ClassBar, CrossTab, Histogram, RankBars, diHistColor, fmt, lstHistColor, signed } from "./charts";
 
 /** Área geodésica aproximada (km²) de una colección de polígonos. */
@@ -54,6 +54,113 @@ function SitioStats({ p, data }: { p: Stats & Record<string, any>; data: AppData
           <dd>{fmt(p.di_mayoria, 0)}%</dd>
         </div>
       </dl>
+    </div>
+  );
+}
+
+/** Ficha de una zona de análisis: lo mismo que un sitio y medidas de relieve, homogeneidad y focos. */
+function ZonaStats({ p, data }: { p: Stats & Record<string, any>; data: AppData }) {
+  const m = data.meta;
+  const t = m.total as Stats & Record<string, any>;
+  return (
+    <>
+      <SitioStats p={p} data={data} />
+      <div className="card card-sub">
+        <dl className="facts">
+          <div>
+            <dt>Altitud P10–P90</dt>
+            <dd>
+              {p.elev_p10}–{p.elev_p90} m
+            </dd>
+          </div>
+          <div>
+            <dt>Pendiente media</dt>
+            <dd>{fmt(p.pend)}°</dd>
+          </div>
+          <div>
+            <dt>Rango intercuartil LST</dt>
+            <dd>
+              {fmt(p.lst_iqr)} °C <small>urbano {fmt(t.lst_iqr)}</small>
+            </dd>
+          </div>
+          <div>
+            <dt>Focos cálidos</dt>
+            <dd>
+              {fmt(p.focos_pct)}% <small>urbano {fmt(t.focos_pct)}</small>
+            </dd>
+          </div>
+          <div>
+            <dt>Superficie fresca</dt>
+            <dd>
+              {fmt(p.frescos_pct)}% <small>urbano {fmt(t.frescos_pct)}</small>
+            </dd>
+          </div>
+          {p.id === "poniente" && p.grad100 != null ? (
+            <div>
+              <dt>LST vs altitud</dt>
+              <dd>{signed(p.grad100)} °C/100 m</dd>
+            </div>
+          ) : (
+            <div>
+              <dt>Focos ≥ 1 ha</dt>
+              <dd>
+                {p.focos_n} <small>mayor {fmt(p.foco_max_km2, 2)} km²</small>
+              </dd>
+            </div>
+          )}
+        </dl>
+        <p className="card-note">
+          {fmt(p.km2, 0)} km² · {p.criterio}. Foco cálido: LST ≥ {fmt(m.focos_umbral)} °C (5 % más caliente del núcleo urbano); superficie fresca: LST ≤ {fmt(m.frescos_umbral)} °C (5 % más fresco).
+        </p>
+      </div>
+    </>
+  );
+}
+
+/** Tabla comparativa de las zonas frente al núcleo urbano. */
+function ZonasTabla({ data }: { data: AppData }) {
+  const m = data.meta;
+  const zonas = data.sitios.features.map((f) => f.properties as Stats & Record<string, any>).filter((p) => p.num);
+  const rows = [...zonas, { ...(m.total as any), num: 0, nombre: "Núcleo urbano" }];
+  const cols: { k: string; t: string; f: (p: any) => string }[] = [
+    { k: "lst", t: "LST\n°C", f: (p) => fmt(p.lst) },
+    { k: "lst_iqr", t: "RIC\n°C", f: (p) => fmt(p.lst_iqr) },
+    { k: "di_mayoria", t: "DI≥27\n%", f: (p) => fmt(p.di_mayoria, 0) },
+    { k: "icu", t: "ICU F+\n%", f: (p) => fmt(p.icu, 0) },
+    { k: "focos_pct", t: "Focos\n%", f: (p) => fmt(p.focos_pct) },
+    { k: "frescos_pct", t: "Fresco\n%", f: (p) => fmt(p.frescos_pct) },
+  ];
+  return (
+    <div className="card">
+      <table className="ztable">
+        <thead>
+          <tr>
+            <th>Zona</th>
+            {cols.map((c) => (
+              <th key={c.k}>{c.t}</th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((p) => (
+            <tr key={p.nombre} className={p.num ? "" : "is-total"}>
+              <td>
+                {p.num ? <b className="znum">{p.num}</b> : null}
+                {p.num ? p.nombre.replace(/^Zona /, "").replace(/^Área montañosa del /, "") : "Núcleo"}
+              </td>
+              {cols.map((c) => (
+                <td key={c.k}>
+                  {c.k === "lst" && <i className="dot" style={{ background: lstHex(p.lst, m) }} />}
+                  {c.f(p)}
+                </td>
+              ))}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <p className="card-note">
+        RIC: rango intercuartil de la LST (menor = más homogénea). ICU F+: efecto de isla de calor fuerte o mayor. Focos: área con LST ≥ {fmt(m.focos_umbral)} °C; fresco: LST ≤ {fmt(m.frescos_umbral)} °C.
+      </p>
     </div>
   );
 }
@@ -124,6 +231,14 @@ export function StoryCard({ card, data }: { card: Card; data: AppData }) {
         </div>
       );
     }
+
+    case "zona": {
+      const f = data.sitios.features.find((z) => z.properties.id === card.id);
+      return f ? <ZonaStats p={f.properties as any} data={data} /> : null;
+    }
+
+    case "zonas":
+      return <ZonasTabla data={data} />;
 
     case "sitio": {
       const f = data.sitios.features.find((z) => z.properties.id === card.id);
@@ -227,9 +342,10 @@ export function StoryCard({ card, data }: { card: Card; data: AppData }) {
               <dd>Thom · ERA5-Land</dd>
             </div>
           </dl>
-          <p className="card-authors">
-            <span>Autores</span> {AUTORES_TXT}
-          </p>
+          <div className="card-authors">
+            <span>Autores</span>
+            <Authors />
+          </div>
           <p className="card-note">Visor en desarrollo · versión {m.version}. Textos y cifras sujetos a revisión de los autores.</p>
         </div>
       );

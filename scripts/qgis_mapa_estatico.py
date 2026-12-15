@@ -11,7 +11,7 @@ Salidas (docs/articulo/mapa_estatico/):
     ZMVM_calor_urbano_2022_A3.png     vista previa
 
 Requiere haber ejecutado scripts/prepare_data.py (crea data/derivados/UTFVI_2022.tif
-y DI_2022.tif). Autores en la constante AUTORES; la afiliación (AFILIACION) se imprime si no está vacía.
+y DI_2022.tif). Autores y afiliaciones en las constantes AUTORES, AUTORES_SUP y AFILIACION.
 """
 from __future__ import annotations
 
@@ -43,6 +43,7 @@ from qgis.core import (
     QgsLayoutPoint,
     QgsLayoutSize,
     QgsLegendStyle,
+    QgsPointXY,
     QgsMapLayerLegendUtils,
     QgsLineSymbol,
     QgsPalLayerSettings,
@@ -69,7 +70,9 @@ NOMBRE = "ZMVM_calor_urbano_2022"
 META = json.loads((ROOT / "web" / "public" / "data" / "meta.json").read_text(encoding="utf-8"))
 
 AUTORES = "Griselda Berenice Hernández Cruz, Uriel de Jesús Mendoza Castillo, Erik de Valle Salgado y Oliver Xavier López Corona"
-AFILIACION = ""  # p. ej. "Instituto …, UNAM"; si queda vacío no se imprime
+AUTORES_SUP = "Griselda Berenice Hernández Cruz¹, Uriel de Jesús Mendoza Castillo², Erik de Valle Salgado¹ y Oliver Xavier López Corona³"
+AFILIACION = ("¹ Facultad de Ingeniería · ² Instituto de Geografía · ³ Instituto de Investigaciones en Matemáticas Aplicadas y en Sistemas (IIMAS) · "
+              "Universidad Nacional Autónoma de México")
 
 FUENTE = "Segoe UI"
 TINTA = QColor("#1d1b18")
@@ -214,10 +217,11 @@ def main() -> None:
     loc.setLabeling(QgsVectorLayerSimpleLabeling(pal))
     loc.setLabelsEnabled(True)
 
-    # ejemplos citados en el texto: 1 corredor industrial, 2 Central de Abasto, 3 zona de amortiguamiento
-    ej = vector(ROOT / "web" / "public" / "data" / "sitios.geojson", "Ejemplos del texto",
-                {"color": "0,0,0,0", "outline_color": "#1d1b18", "outline_width": "0.35", "outline_style": "dash"})
-    ej.setSubsetString("\"id\" IN ('corredor_norte', 'abasto', 'bj_coyoacan')")
+    # zonas de análisis (fichas temáticas): 1 poniente, 2 centro, 3 oriente, 4 norte.
+    # Los sitios de la v0.2 siguen en sitios.geojson con activo = false y no se dibujan.
+    ej = vector(ROOT / "web" / "public" / "data" / "sitios.geojson", "Zonas de análisis (1–4)",
+                {"color": "0,0,0,0", "outline_color": "#6a1b9a", "outline_width": "0.7", "outline_style": "dash"})
+    ej.setSubsetString("\"activo\" AND \"num\" IS NOT NULL")
 
     for lyr in (lst, utfvi, di, peri, rur, alc, mun, urb, loc, ej):
         proj.addMapLayer(lyr)
@@ -257,9 +261,10 @@ def main() -> None:
     )
     label(
         "Land surface temperature, urban heat island and thermal discomfort in the urban core of the Mexico City Metropolitan Area, spring 2022",
-        20, 29.5, 250, 5, fmt(7.5, italic=True, color=GRIS),
+        20, 28.4, 250, 5, fmt(7.5, italic=True, color=GRIS),
     )
-    label(" · ".join(x for x in (AUTORES, AFILIACION) if x), 20, 35, 250, 5, fmt(7, color=GRIS))
+    label(AUTORES_SUP, 20, 32.4, 250, 4.5, fmt(7, color=TINTA))
+    label(AFILIACION, 20, 36.0, 250, 4, fmt(6.2, color=GRIS))
     t = META["total"]
     sin = META["cruce_utfvi_di"][0]
     lectura = (
@@ -267,7 +272,7 @@ def main() -> None:
         f"(b) El UTFVI compara cada píxel con la LST media del núcleo urbano ({META['t_media']:.1f} °C) y mide el efecto de isla de calor. "
         "(c) El DI combina la LST con la humedad relativa y se interpreta como efecto sobre la población. "
         f"El {sin[2] / sum(sin) * 100:.0f} % del área sin efecto de isla de calor está en la clase de DI en que más del 50 % de la población siente disconfort. "
-        "Ejemplos: (1) corredor industrial Tlalnepantla–Vallejo; (2) Central de Abasto; (3) Benito Juárez y Coyoacán, zona de amortiguamiento."
+        "Zonas de análisis: (1) área montañosa del poniente; (2) zona central; (3) zona oriente, planicie lacustre; (4) zona norte, corredor industrial."
     )
     # el texto de lectura va bajo las leyendas de los paneles b y c (ver más abajo)
 
@@ -346,21 +351,18 @@ def main() -> None:
             gg.setAnnotationDisplay(QgsLayoutItemMapGrid.HideAll, side)
         gg.setAnnotationDirection(QgsLayoutItemMapGrid.Horizontal, QgsLayoutItemMapGrid.Top)
         gg.setAnnotationDirection(QgsLayoutItemMapGrid.VerticalDescending, QgsLayoutItemMapGrid.Right)
-        # números de los ejemplos (círculo oscuro con dígito blanco junto al extremo norte de cada sitio)
+        # número de cada zona (círculo oscuro con dígito blanco en el punto de etiqueta lon/lat)
         ext = m.extent()
         tr_ej = QgsCoordinateTransform(ej.crs(), CRS, proj)
         for f in ej.getFeatures():
-            num = {"corredor_norte": "1", "abasto": "2", "bj_coyoacan": "3"}[f["id"]]
-            g = f.geometry()
-            g.transform(tr_ej)
-            # corredor: junto a su extremo norte; sitios circulares: a su lado este
-            top = max(g.vertices(), key=(lambda v: v.y()) if num == "1" else (lambda v: v.x()))
-            D = 3.4
-            px = x + (top.x() - ext.xMinimum()) / ext.width() * MAP_W + D * 0.75
+            num = str(f["num"])
+            top = tr_ej.transform(QgsPointXY(f["lon"], f["lat"]))
+            D = 3.6
+            px = x + (top.x() - ext.xMinimum()) / ext.width() * MAP_W
             py = MAP_Y + (ext.yMaximum() - top.y()) / ext.height() * MAP_H
             c = QgsLayoutItemShape(lay)
             c.setShapeType(QgsLayoutItemShape.Ellipse)
-            c.setSymbol(QgsFillSymbol.createSimple({"color": "#1d1b18", "outline_color": "#ffffff", "outline_width": "0.3"}))
+            c.setSymbol(QgsFillSymbol.createSimple({"color": "#6a1b9a", "outline_color": "#ffffff", "outline_width": "0.3"}))
             lay.addLayoutItem(c)
             c.attemptMove(QgsLayoutPoint(px - D / 2, py - D / 2))
             c.attemptResize(QgsLayoutSize(D, D))
@@ -474,7 +476,7 @@ def main() -> None:
     lay.addLayoutItem(lg)
     root = lg.model().rootGroup()
     root.removeAllChildren()
-    for c in (urb, alc, peri, rur):
+    for c in (urb, ej, alc, peri, rur):
         root.addLayer(c)
     lg.setTitle("")
     lg.setColumnCount(2)
@@ -485,7 +487,7 @@ def main() -> None:
     lg.setBackgroundEnabled(False)
     lg.setFrameEnabled(False)
     lg.setResizeToContents(True)
-    lg.attemptMove(QgsLayoutPoint(MAP_X[0], LY + 17))
+    lg.attemptMove(QgsLayoutPoint(MAP_X[0], LY + 13))
     lg.updateLegend()
     lg.adjustBoxSize()
 

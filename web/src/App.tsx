@@ -30,6 +30,8 @@ async function loadAll(): Promise<{ data: AppData; grid: ThermalGrid }> {
     j("malla500.geojson"),
     j("sitios.geojson"),
   ]);
+  // los sitios de la v0.2 se conservan en el archivo con activo=false y no se muestran
+  sitios.features = sitios.features.filter((f: any) => f.properties.activo !== false);
   const data: AppData = { meta, urbano, periurbano, rural, unidades, alcaldias, conservacion, humedad, malla, sitios };
   const grid = await ThermalGrid.load(BASE, meta);
   return { data, grid };
@@ -163,7 +165,7 @@ function Portal({ data, grid }: { data: AppData; grid: ThermalGrid }) {
     const s = data.sitios.features.find((z) => z.properties.id === id);
     if (!s) return;
     patch({ sitios: true, edificios: true });
-    setCamera({ cam: { center: [s.properties.lon, s.properties.lat], zoom: 13.4, pitch: 58, bearing: -20 }, key: Date.now() });
+    setCamera({ cam: { center: [s.properties.lon, s.properties.lat], zoom: s.properties.num ? 11.8 : 13.4, pitch: 50, bearing: -20 }, key: Date.now() });
   };
 
   const switchTheme = () => {
