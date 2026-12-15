@@ -9,6 +9,8 @@ const FONT_B = ["Noto Sans Bold"];
 const EMPTY: GeoJSON.FeatureCollection = { type: "FeatureCollection", features: [] };
 
 export const AOI_COLOR = { urbano: "#ffffff", periurbano: "#e7b04a", rural: "#7cc38f" };
+/** Contorno de las zonas de análisis (azul, punteado). */
+export const ZONA_COLOR = { light: "#1557d6", dark: "#5aa9ff" };
 
 function labelPoints(fc: AppData["unidades"], lon = "lx", lat = "ly"): GeoJSON.FeatureCollection {
   return {
@@ -49,6 +51,7 @@ export function installOverlays(map: MlMap, d: AppData, grid: ThermalGrid, canva
   src("malla", { type: "geojson", data: d.malla });
   src("sitios", { type: "geojson", data: d.sitios });
   src("sitios-pt", { type: "geojson", data: labelPoints(d.sitios, "lon", "lat") });
+  src("anot", { type: "geojson", data: d.anotaciones });
   src("bld-term", { type: "geojson", data: EMPTY });
 
   const add = (layer: LayerSpecification, top = false) => {
@@ -92,8 +95,10 @@ export function installOverlays(map: MlMap, d: AppData, grid: ThermalGrid, canva
   add({ id: "uni-line", type: "line", source: "uni", paint: { "line-color": ink, "line-width": lw(0.6, 1.6), "line-opacity": 0.7 } });
   add({ id: "urb-casing", type: "line", source: "urbano", paint: { "line-color": darkBase ? "#000" : "#fff", "line-width": lw(3, 6), "line-opacity": 0.55 } });
   add({ id: "urb-line", type: "line", source: "urbano", paint: { "line-color": darkBase ? AOI_COLOR.urbano : "#16181c", "line-width": lw(1.4, 2.8) } });
-  add({ id: "sitios-fill", type: "fill", source: "sitios", paint: { "fill-color": "#ffffff", "fill-opacity": 0 } });
-  add({ id: "sitios-line", type: "line", source: "sitios", paint: { "line-color": ink, "line-width": 1.6, "line-dasharray": [1, 1.6], "line-opacity": 0.9 } });
+  const zc = darkBase ? ZONA_COLOR.dark : ZONA_COLOR.light;
+  add({ id: "sitios-fill", type: "fill", source: "sitios", paint: { "fill-color": zc, "fill-opacity": 0 } });
+  add({ id: "sitios-casing", type: "line", source: "sitios", layout: { "line-join": "round" }, paint: { "line-color": darkBase ? "#0b0d10" : "#ffffff", "line-width": 4.5, "line-opacity": 0.85 } });
+  add({ id: "sitios-line", type: "line", source: "sitios", layout: { "line-join": "round" }, paint: { "line-color": zc, "line-width": 2.4, "line-dasharray": [2, 1.4], "line-opacity": 1 } });
   add({
     id: "malla-3d",
     type: "fill-extrusion",
@@ -139,13 +144,37 @@ export function installOverlays(map: MlMap, d: AppData, grid: ThermalGrid, canva
     },
     true,
   );
+  // flechas a los focos cálidos (capítulos de las fichas)
+  add({ id: "anot-casing", type: "line", source: "anot", filter: ["==", ["get", "tipo"], "flecha"], layout: { visibility: "none", "line-cap": "round", "line-join": "round" }, paint: { "line-color": halo, "line-width": 7.5 } }, true);
+  add({ id: "anot-line", type: "line", source: "anot", filter: ["==", ["get", "tipo"], "flecha"], layout: { visibility: "none", "line-cap": "round", "line-join": "round" }, paint: { "line-color": ink, "line-width": 3.4 } }, true);
+  add(
+    {
+      id: "anot-label",
+      type: "symbol",
+      source: "anot",
+      filter: ["==", ["get", "tipo"], "etiqueta"],
+      layout: {
+        visibility: "none",
+        "text-field": ["format", ["concat", "Foco ", ["to-string", ["get", "num"]]], { "font-scale": 1.05, "text-font": ["literal", FONT_B] }, "\n", {}, ["concat", ["to-string", ["get", "lst"]], " °C · máx ", ["to-string", ["get", "lst_max"]], " °C\n", ["to-string", ["get", "km2"]], " km²"], { "font-scale": 0.9 }],
+        "text-font": FONT,
+        "text-size": 12,
+        "text-anchor": ["case", [">", ["get", "dx"], 0.5], "left", ["<", ["get", "dx"], -0.5], "right", [">", ["get", "dy"], 0], "bottom", "top"],
+        "text-offset": [0, 0],
+        "text-padding": 4,
+        "text-allow-overlap": true,
+        "text-justify": "auto",
+      },
+      paint: { "text-color": ink, "text-halo-color": halo, "text-halo-width": 2 },
+    },
+    true,
+  );
   add(
     {
       id: "sitios-label",
       type: "symbol",
       source: "sitios-pt",
-      layout: { "text-field": ["upcase", ["case", ["has", "num"], ["concat", ["to-string", ["get", "num"]], " · ", ["get", "nombre"]], ["get", "nombre"]]], "text-font": FONT_B, "text-size": 11, "text-letter-spacing": 0.1, "text-max-width": 12, "text-allow-overlap": false },
-      paint: { "text-color": ink, "text-halo-color": halo, "text-halo-width": 2 },
+      layout: { "text-field": ["upcase", ["case", ["has", "num"], ["concat", ["to-string", ["get", "num"]], " · ", ["get", "nombre"]], ["get", "nombre"]]], "text-font": FONT_B, "text-size": 12, "text-letter-spacing": 0.1, "text-max-width": 12, "text-allow-overlap": false },
+      paint: { "text-color": zc, "text-halo-color": halo, "text-halo-width": 2.2 },
     },
     true,
   );
@@ -197,6 +226,14 @@ export function syncLayers(map: MlMap, s: LayerState, d: AppData, focusSitio: st
   vis(map, "hr-line", s.humedad);
   vis(map, "hr-label", s.humedad);
   vis(map, "sitios-line", s.sitios);
+  vis(map, "sitios-casing", s.sitios);
+  for (const id of ["anot-casing", "anot-line", "anot-label"]) {
+    vis(map, id, !!s.anotaciones);
+    if (map.getLayer(id)) {
+      const base: any[] = ["==", ["get", "tipo"], id === "anot-label" ? "etiqueta" : "flecha"];
+      map.setFilter(id, ["all", base, ["==", ["get", "zona"], s.anotaciones ?? ""]] as unknown as FilterSpecification);
+    }
+  }
   vis(map, "sitios-fill", s.sitios);
   vis(map, "sitios-label", s.sitios);
   vis(map, "verde", s.verde);
@@ -204,8 +241,13 @@ export function syncLayers(map: MlMap, s: LayerState, d: AppData, focusSitio: st
   vis(map, "hillshade", s.relieve);
 
   if (map.getLayer("sitios-line")) {
-    map.setPaintProperty("sitios-line", "line-width", ["case", ["==", ["get", "id"], focusSitio ?? ""], 3.4, 2]);
-    map.setPaintProperty("sitios-line", "line-opacity", focusSitio ? ["case", ["==", ["get", "id"], focusSitio], 1, 0.35] : 0.9);
+    const isF: any = ["==", ["get", "id"], focusSitio ?? ""];
+    map.setPaintProperty("sitios-line", "line-width", ["case", isF, 3.6, 2.4]);
+    map.setPaintProperty("sitios-casing", "line-width", ["case", isF, 6.5, 4.5]);
+    map.setPaintProperty("sitios-line", "line-opacity", focusSitio ? ["case", isF, 1, 0.45] : 1);
+    map.setPaintProperty("sitios-casing", "line-opacity", focusSitio ? ["case", isF, 0.9, 0.35] : 0.85);
+    // relleno tenue: la zona enfocada, o todas cuando no hay enfoque (vista general de zonas)
+    map.setPaintProperty("sitios-fill", "fill-opacity", focusSitio ? ["case", isF, 0.07, 0] : ["case", ["has", "num"], 0.08, 0]);
     map.setPaintProperty("sitios-label", "text-opacity", focusSitio ? ["case", ["==", ["get", "id"], focusSitio], 1, 0.4] : 1);
   }
 

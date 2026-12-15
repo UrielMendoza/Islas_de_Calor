@@ -28,6 +28,7 @@ Salida (web/public/data/)
   conservacion.geojson  Suelo de Conservación CDMX (contexto)
   humedad.geojson    celdas ERA5-Land con HR
   malla500.geojson   malla de 500 m con LST, UTFVI y DI medios
+  anotaciones.geojson  flechas a los focos cálidos principales de las zonas en FLECHAS
   sitios.geojson     zonas de análisis (fichas temáticas) con estadísticas; los sitios de la v0.2
                      se conservan con activo=false (el visor y el mapa estático los ocultan)
 
@@ -103,6 +104,10 @@ ZONAS = [
          adm=["Tlalnepantla de Baz", "Azcapotzalco"], z_max=2300, lon=-99.19, lat=19.515,
          criterio="Tlalnepantla de Baz y Azcapotzalco bajo 2300 m (sin la Sierra de Guadalupe)"),
 ]
+
+# Flechas a los focos cálidos más grandes de una zona (capítulo de la ficha en el visor).
+# n: cuántos focos; las flechas apuntan hacia el foco desde fuera, alejándose del centro de la zona.
+FLECHAS = {"norte": dict(n=4, largo=1600)}
 
 # Sitios de la v0.2 (centro + radio). Se conservan desactivados por si se retoman:
 # cambiar ACTIVAR_SITIOS_V02 a True los vuelve a publicar como activos.
@@ -415,6 +420,33 @@ def main() -> None:
         print(f"   {z['nombre']:30s} {s['km2']:6} km²  LST {s['lst']:5} ({s['dif']:+.1f})  RIC {x['lst_iqr']:4}  DI {s['di']:5}  DI≥27 {s['di_mayoria']:5}%  "
               f"ICU {s['icu']:5}%  focos {x['focos_pct']:4}% ({x['focos_n']})  frescos {x['frescos_pct']:4}%  z {x['elev']} m  grad {x['grad100']}")
     zonas_tot = extra(valid)
+
+    # ---------- flechas a los focos cálidos (anotaciones del visor)
+    anot = []
+    for zid, cfg in FLECHAS.items():
+        z = next(q for q in ZONAS if q["id"] == zid)
+        hot = masks[zid] & (lst >= p95)
+        lab, _ = ndimage.label(ndimage.binary_dilation(hot, iterations=3))  # une piezas del mismo predio
+        lab = lab * hot
+        tam = np.bincount(lab.ravel())
+        cx0, cy0 = to_utm.transform(z["lon"], z["lat"])
+        for k, i in enumerate(np.argsort(-tam[1:])[: cfg["n"]] + 1, start=1):
+            rr, cc = np.nonzero(lab == i)
+            lon_f, lat_f = tr.c + (cc.mean() + 0.5) * tr.a, tr.f + (rr.mean() + 0.5) * tr.e
+            fx, fy = to_utm.transform(lon_f, lat_f)
+            d = np.array([fx - cx0, fy - cy0])
+            d = d / (np.linalg.norm(d) or 1)
+            tip = np.array([fx, fy]) + 260 * d
+            tail = np.array([fx, fy]) + cfg["largo"] * d
+            rot = lambda v, a: np.array([v[0] * np.cos(a) - v[1] * np.sin(a), v[0] * np.sin(a) + v[1] * np.cos(a)])
+            h1, h2 = tip + 330 * rot(d, np.radians(30)), tip + 330 * rot(d, np.radians(-30))
+            g = lambda pts: [list(map(lambda c: round(c, 5), to_geo.transform(*q))) for q in pts]
+            props = dict(zona=zid, num=k, lst_max=r1(lst[rr, cc].max()), lst=r1(lst[rr, cc].mean()), km2=r1(len(rr) * km2_px, 2))
+            anot.append(dict(type="Feature", geometry={"type": "MultiLineString", "coordinates": [g([tail, tip]), g([h1, tip, h2])]}, properties=dict(tipo="flecha", **props)))
+            anot.append(dict(type="Feature", geometry={"type": "Point", "coordinates": g([tail])[0]},
+                             properties=dict(tipo="etiqueta", dx=round(float(d[0]), 2), dy=round(float(d[1]), 2), **props)))
+            print(f"   foco {zid} {k}: {lon_f:.4f}, {lat_f:.4f}  {props['km2']} km²  LST {props['lst']} (máx {props['lst_max']})")
+    write_fc("anotaciones.geojson", anot)
 
     # ---------- sitios de la v0.2 (desactivados)
     for z in SITIOS:

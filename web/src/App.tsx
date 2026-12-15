@@ -18,7 +18,7 @@ async function loadAll(): Promise<{ data: AppData; grid: ThermalGrid }> {
     if (!r.ok) throw new Error(`${f}: ${r.status}`);
     return r.json();
   });
-  const [meta, urbano, periurbano, rural, unidades, alcaldias, conservacion, humedad, malla, sitios] = await Promise.all([
+  const [meta, urbano, periurbano, rural, unidades, alcaldias, conservacion, humedad, malla, sitios, anotaciones] = await Promise.all([
     j("meta.json"),
     j("urbano.geojson"),
     j("periurbano.geojson"),
@@ -29,10 +29,11 @@ async function loadAll(): Promise<{ data: AppData; grid: ThermalGrid }> {
     j("humedad.geojson"),
     j("malla500.geojson"),
     j("sitios.geojson"),
+    j("anotaciones.geojson"),
   ]);
   // los sitios de la v0.2 se conservan en el archivo con activo=false y no se muestran
   sitios.features = sitios.features.filter((f: any) => f.properties.activo !== false);
-  const data: AppData = { meta, urbano, periurbano, rural, unidades, alcaldias, conservacion, humedad, malla, sitios };
+  const data: AppData = { meta, urbano, periurbano, rural, unidades, alcaldias, conservacion, humedad, malla, sitios, anotaciones };
   const grid = await ThermalGrid.load(BASE, meta);
   return { data, grid };
 }
@@ -65,6 +66,7 @@ function initialLayers(d: AppData): LayerState {
     sc: false,
     humedad: false,
     sitios: false,
+    anotaciones: null,
     verde: false,
     relieve: false,
   };

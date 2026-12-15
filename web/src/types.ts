@@ -81,6 +81,8 @@ export interface LayerState {
   sc: boolean;
   humedad: boolean;
   sitios: boolean;
+  /** Zona cuyas flechas a focos cálidos se muestran (anotaciones.geojson), o null. */
+  anotaciones: string | null;
   verde: boolean;
   relieve: boolean;
 }
@@ -105,4 +107,5 @@ export interface AppData {
   humedad: GeoFC;
   malla: GeoFC;
   sitios: GeoFC;
+  anotaciones: GeoFC;
 }

@@ -65,6 +65,7 @@ const BASE: Partial<LayerState> = {
   sc: false,
   humedad: false,
   sitios: false,
+  anotaciones: null,
   verde: false,
   relieve: false,
 };
@@ -202,10 +203,11 @@ export const CHAPTERS: Chapter[] = [
     body: [
       "En el **corredor industrial** y el **relleno sanitario de Tlalnepantla** existen focos de anomalías térmicas. Este resultado se origina por la convergencia de naves industriales, superficies pavimentadas y escasa vegetación.",
       "Existe un **núcleo antrópico-productivo focalizado**. Este fenómeno es distinto al que se experimenta en la zona oriente.",
+      "Las flechas señalan los **cuatro focos cálidos más grandes** de la zona: superficies continuas en el 5 % más caliente del núcleo urbano.",
     ],
     sitio: "norte",
     camera: { zoom: 11.7, pitch: 50, bearing: -25 },
-    layers: SITIO("lst", { edificios: false }),
+    layers: SITIO("lst", { edificios: false, anotaciones: "norte" }),
     card: { kind: "zona", id: "norte" },
   },
   {
@@ -217,7 +219,7 @@ export const CHAPTERS: Chapter[] = [
       "El **norte** es menos cálido en promedio, pero reúne **focos** (superficies continuas en el 5 % más caliente de la ciudad) alrededor de naves y patios industriales. El **poniente** se enfría con la altitud y el **centro** queda cerca de la media, con poco efecto de isla de calor.",
     ],
     camera: { center: [-99.15, 19.42], zoom: 10.3, pitch: 0, bearing: 0 },
-    layers: { ...BASE, thermal: "utfvi", sitios: true },
+    layers: { ...BASE, thermal: "lst", sitios: true },
     card: { kind: "zonas" },
   },
   {
