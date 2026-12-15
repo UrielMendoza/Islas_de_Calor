@@ -276,7 +276,7 @@ def main() -> None:
         f"(b) El UTFVI compara cada píxel con la LST media del núcleo urbano ({META['t_media']:.1f} °C) y mide el efecto de isla de calor. "
         "(c) El DI combina la LST con la humedad relativa y se interpreta como efecto sobre la población. "
         f"El {sin[2] / sum(sin) * 100:.0f} % del área sin efecto de isla de calor está en la clase de DI en que más del 50 % de la población siente disconfort. "
-        "Zonas de análisis: (1) área montañosa del poniente; (2) zona central; (3) zona oriente, planicie lacustre; (4) zona norte, corredor industrial."
+        "Los números 1 a 4 señalan las zonas de análisis (ver clave)."
     )
     # el texto de lectura va bajo las leyendas de los paneles b y c (ver más abajo)
 
@@ -520,6 +520,23 @@ def main() -> None:
     norte.attemptResize(QgsLayoutSize(7, 11))
     norte.setLinkedMap(mapas[0])
     norte.setNorthMode(QgsLayoutItemPicture.TrueNorth)
+
+    # clave de las zonas numeradas (junto a la flecha del norte)
+    KX, KY = MAP_X[0] + 64, FY - 6
+    label("Zonas de análisis", KX, KY, 60, 3.5, fmt(6.5, bold=True))
+    desc = {"poniente": "relieve y cubierta forestal", "centro": "zona de amortiguamiento", "oriente": "planicie lacustre", "norte": "corredor industrial"}
+    zonas_ej = sorted(ej.getFeatures(), key=lambda f: f["num"])
+    for i, f in enumerate(zonas_ej):
+        D = 2.7
+        cy = KY + 4.4 + i * 3.4
+        c = QgsLayoutItemShape(lay)
+        c.setShapeType(QgsLayoutItemShape.Ellipse)
+        c.setSymbol(QgsFillSymbol.createSimple({"color": "#1557d6", "outline_color": "#ffffff", "outline_width": "0.25"}))
+        lay.addLayoutItem(c)
+        c.attemptMove(QgsLayoutPoint(KX, cy))
+        c.attemptResize(QgsLayoutSize(D, D))
+        label(str(f["num"]), KX, cy, D, D, fmt(5.2, bold=True, color=QColor("#ffffff")), Qt.AlignHCenter, Qt.AlignVCenter)
+        label(f"{f['nombre']} · {desc.get(f['id'], '')}", KX + D + 1.5, cy - 0.2, 62, D + 0.4, fmt(6), Qt.AlignLeft, Qt.AlignVCenter)
 
     metadatos = (
         "Proyección Universal Transversa de Mercator, zona 14 N · Datum y elipsoide WGS 84 (EPSG:32614) · Cuadrícula UTM cada 10 km (m); "
