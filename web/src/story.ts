@@ -136,7 +136,7 @@ export const CHAPTERS: Chapter[] = [
     title: "El disconfort de la población",
     body: [
       "El **índice de disconfort de Thom (DI)** combina la temperatura con la **humedad relativa (HR)**: *DI = T − 0.55 · (1 − 0.01 · HR) · (T − 14.5)*. Aquí T es la LST y la HR proviene de **ERA5-Land**, a las 18 UTC (13 h local, con el horario de verano vigente en 2022), con la mediana de abril a junio de 2022.",
-      "Las celdas de HR, de unos 9 km, se muestran sobre el mapa. Como la primavera del valle es seca, la HR corrige poco la temperatura y el DI conserva el patrón espacial de la LST. Lo que cambia es la lectura: el DI se interpreta en **clases de efecto sobre la población**.",
+      "Las celdas de HR, de unos 9 km, se muestran sobre el mapa. Como la primavera del valle es seca, el DI queda en promedio unos 7.5 °C por debajo de la LST y amortigua sus picos; pero como la HR varía poco de un lugar a otro, conserva el patrón espacial de la LST. Lo que cambia es la lectura: el DI se interpreta en **clases de efecto sobre la población**.",
     ],
     camera: { ...FULL, zoom: 9.8 },
     layers: { ...BASE, thermal: "di", humedad: true },
