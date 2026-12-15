@@ -43,6 +43,7 @@ from qgis.core import (
     QgsLayoutPoint,
     QgsLayoutSize,
     QgsLegendStyle,
+    QgsSimpleLineSymbolLayer,
     QgsPointXY,
     QgsMapLayerLegendUtils,
     QgsLineSymbol,
@@ -220,8 +221,11 @@ def main() -> None:
     # zonas de análisis (fichas temáticas): 1 poniente, 2 centro, 3 oriente, 4 norte.
     # Los sitios de la v0.2 siguen en sitios.geojson con activo = false y no se dibujan.
     ej = vector(ROOT / "web" / "public" / "data" / "sitios.geojson", "Zonas de análisis (1–4)",
-                {"color": "0,0,0,0", "outline_color": "#6a1b9a", "outline_width": "0.7", "outline_style": "dash"})
+                {"color": "0,0,0,0", "outline_color": "#1557d6", "outline_width": "0.45", "outline_style": "dash"})
     ej.setSubsetString("\"activo\" AND \"num\" IS NOT NULL")
+    # borde blanco suave bajo la línea azul para que se distinga sobre las clases azules del UTFVI
+    halo = QgsSimpleLineSymbolLayer(QColor(255, 255, 255, 190), 0.95)
+    ej.renderer().symbol().insertSymbolLayer(0, halo)
 
     for lyr in (lst, utfvi, di, peri, rur, alc, mun, urb, loc, ej):
         proj.addMapLayer(lyr)
@@ -362,7 +366,7 @@ def main() -> None:
             py = MAP_Y + (ext.yMaximum() - top.y()) / ext.height() * MAP_H
             c = QgsLayoutItemShape(lay)
             c.setShapeType(QgsLayoutItemShape.Ellipse)
-            c.setSymbol(QgsFillSymbol.createSimple({"color": "#6a1b9a", "outline_color": "#ffffff", "outline_width": "0.3"}))
+            c.setSymbol(QgsFillSymbol.createSimple({"color": "#1557d6", "outline_color": "#ffffff", "outline_width": "0.3"}))
             lay.addLayoutItem(c)
             c.attemptMove(QgsLayoutPoint(px - D / 2, py - D / 2))
             c.attemptResize(QgsLayoutSize(D, D))

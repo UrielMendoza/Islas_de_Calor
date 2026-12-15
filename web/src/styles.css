@@ -1061,7 +1061,8 @@ input[type="range"] {
   border: 1px solid #9be7b0;
 }
 .sw-zona {
-  border: 2px dashed #1557d6;
+  border: 1.5px solid #1557d6;
+  box-shadow: 0 0 4px 1px rgba(21, 87, 214, 0.45);
   border-radius: 3px;
   width: 13px;
   height: 13px;

@@ -166,8 +166,9 @@ export const CHAPTERS: Chapter[] = [
     ],
     sitio: "poniente",
     camera: { zoom: 11.4, pitch: 60, bearing: 60 },
-    layers: SITIO("utfvi", { relieve: true, edificios: false }),
+    layers: SITIO("di", { relieve: true, edificios: false }),
     card: { kind: "zona", id: "poniente" },
+    rail: "di",
   },
   {
     id: "centro",

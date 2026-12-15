@@ -97,8 +97,10 @@ export function installOverlays(map: MlMap, d: AppData, grid: ThermalGrid, canva
   add({ id: "urb-line", type: "line", source: "urbano", paint: { "line-color": darkBase ? AOI_COLOR.urbano : "#16181c", "line-width": lw(1.4, 2.8) } });
   const zc = darkBase ? ZONA_COLOR.dark : ZONA_COLOR.light;
   add({ id: "sitios-fill", type: "fill", source: "sitios", paint: { "fill-color": zc, "fill-opacity": 0 } });
-  add({ id: "sitios-casing", type: "line", source: "sitios", layout: { "line-join": "round" }, paint: { "line-color": darkBase ? "#0b0d10" : "#ffffff", "line-width": 4.5, "line-opacity": 0.85 } });
-  add({ id: "sitios-line", type: "line", source: "sitios", layout: { "line-join": "round" }, paint: { "line-color": zc, "line-width": 2.4, "line-dasharray": [2, 1.4], "line-opacity": 1 } });
+  // resplandor: halo claro (u oscuro) difuso y un brillo azul suave bajo una línea fina continua
+  add({ id: "sitios-glow", type: "line", source: "sitios", layout: { "line-join": "round" }, paint: { "line-color": zc, "line-width": 9, "line-blur": 7, "line-opacity": 0.45 } });
+  add({ id: "sitios-casing", type: "line", source: "sitios", layout: { "line-join": "round" }, paint: { "line-color": darkBase ? "#0b0d10" : "#ffffff", "line-width": 3.6, "line-blur": 1, "line-opacity": 0.85 } });
+  add({ id: "sitios-line", type: "line", source: "sitios", layout: { "line-join": "round" }, paint: { "line-color": zc, "line-width": 1.4, "line-opacity": 1 } });
   add({
     id: "malla-3d",
     type: "fill-extrusion",
@@ -227,6 +229,7 @@ export function syncLayers(map: MlMap, s: LayerState, d: AppData, focusSitio: st
   vis(map, "hr-label", s.humedad);
   vis(map, "sitios-line", s.sitios);
   vis(map, "sitios-casing", s.sitios);
+  vis(map, "sitios-glow", s.sitios);
   for (const id of ["anot-casing", "anot-line", "anot-label"]) {
     vis(map, id, !!s.anotaciones);
     if (map.getLayer(id)) {
@@ -242,10 +245,12 @@ export function syncLayers(map: MlMap, s: LayerState, d: AppData, focusSitio: st
 
   if (map.getLayer("sitios-line")) {
     const isF: any = ["==", ["get", "id"], focusSitio ?? ""];
-    map.setPaintProperty("sitios-line", "line-width", ["case", isF, 3.6, 2.4]);
-    map.setPaintProperty("sitios-casing", "line-width", ["case", isF, 6.5, 4.5]);
-    map.setPaintProperty("sitios-line", "line-opacity", focusSitio ? ["case", isF, 1, 0.45] : 1);
+    map.setPaintProperty("sitios-line", "line-width", ["case", isF, 2.2, 1.5]);
+    map.setPaintProperty("sitios-casing", "line-width", ["case", isF, 4.6, 3.6]);
+    map.setPaintProperty("sitios-glow", "line-width", ["case", isF, 12, 9]);
+    map.setPaintProperty("sitios-line", "line-opacity", focusSitio ? ["case", isF, 1, 0.5] : 1);
     map.setPaintProperty("sitios-casing", "line-opacity", focusSitio ? ["case", isF, 0.9, 0.35] : 0.85);
+    map.setPaintProperty("sitios-glow", "line-opacity", focusSitio ? ["case", isF, 0.55, 0.15] : 0.45);
     // relleno tenue: la zona enfocada, o todas cuando no hay enfoque (vista general de zonas)
     map.setPaintProperty("sitios-fill", "fill-opacity", focusSitio ? ["case", isF, 0.07, 0] : ["case", ["has", "num"], 0.08, 0]);
     map.setPaintProperty("sitios-label", "text-opacity", focusSitio ? ["case", ["==", ["get", "id"], focusSitio], 1, 0.4] : 1);
