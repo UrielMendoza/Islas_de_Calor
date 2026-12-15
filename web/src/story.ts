@@ -135,7 +135,7 @@ export const CHAPTERS: Chapter[] = [
     kicker: "Variable 3 · DI",
     title: "El disconfort de la población",
     body: [
-      "El **índice de disconfort de Thom (DI)** combina la temperatura con la **humedad relativa (HR)**: *DI = T − 0.55 · (1 − 0.01 · HR) · (T − 14.5)*. Aquí T es la LST y la HR proviene de **ERA5-Land**, a las 18 UTC (12 h local), con la mediana de abril a junio de 2022.",
+      "El **índice de disconfort de Thom (DI)** combina la temperatura con la **humedad relativa (HR)**: *DI = T − 0.55 · (1 − 0.01 · HR) · (T − 14.5)*. Aquí T es la LST y la HR proviene de **ERA5-Land**, a las 18 UTC (13 h local, con el horario de verano vigente en 2022), con la mediana de abril a junio de 2022.",
       "Las celdas de HR, de unos 9 km, se muestran sobre el mapa. Como la primavera del valle es seca, la HR corrige poco la temperatura y el DI conserva el patrón espacial de la LST. Lo que cambia es la lectura: el DI se interpreta en **clases de efecto sobre la población**.",
     ],
     camera: { ...FULL, zoom: 9.8 },
@@ -327,7 +327,7 @@ export const CAPITULOS_ARCHIVADOS: Chapter[] = [
     kicker: "Zona de amortiguamiento",
     title: "Benito Juárez y Coyoacán",
     body: [
-      "La clase **sin efecto** (UTFVI < 0) domina cerca de las sierras y se extiende hacia el noreste hasta **Benito Juárez y Coyoacán**. En estas colonias consolidadas, el arbolado de calles y camellones mantiene la superficie por debajo de la media urbana.",
+      "La clase **sin efecto** (UTFVI < 0) domina cerca de las sierras del poniente y del sur y desde ahí se extiende hacia el centro, hasta **Benito Juárez y Coyoacán**. En estas colonias consolidadas, el arbolado de calles y camellones mantiene la superficie por debajo de la media urbana.",
       "Entre los focos calientes del oriente y del norte, estas alcaldías del centro funcionan como **zonas de amortiguamiento** térmico.",
     ],
     sitio: "bj_coyoacan",
