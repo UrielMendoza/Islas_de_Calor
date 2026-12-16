@@ -279,9 +279,20 @@ def main() -> None:
     urb, peri, rur = leer("Urb_32614.shp"), leer("PeriUrb_32614.shp"), leer("Rur_32614.shp")
     urb_utm = urb.to_crs(UTM)
 
-    write_fc("urbano.geojson", [dict(type="Feature", geometry=round_coords(unary_union(urb.geometry).simplify(0.0002)), properties=dict(nombre="Núcleo urbano"))])
-    write_fc("periurbano.geojson", [dict(type="Feature", geometry=round_coords(unary_union(peri.geometry).simplify(0.0004)), properties=dict(nombre="Periurbano"))])
-    write_fc("rural.geojson", [dict(type="Feature", geometry=round_coords(unary_union(rur.geometry).simplify(0.0003)), properties=dict(nombre="Rural"))])
+    def contorno(g, tol):
+        """Une los polígonos en un solo contorno: cierra las rendijas entre municipios vecinos
+        (±30 m) y quita huecos y fragmentos de menos de 1 km², que en el mapa salían como
+        líneas sueltas dentro del polígono."""
+        from shapely.geometry import MultiPolygon, Polygon
+        u = unary_union(g.to_crs(UTM).geometry.buffer(30)).buffer(-30)
+        partes = [Polygon(p.exterior, [r for r in p.interiors if Polygon(r).area >= 1e6])
+                  for p in getattr(u, "geoms", [u]) if p.area >= 1e6]
+        u = gpd.GeoSeries([MultiPolygon(partes) if len(partes) > 1 else partes[0]], crs=UTM).to_crs(4326).iloc[0]
+        return round_coords(u.simplify(tol))
+
+    write_fc("urbano.geojson", [dict(type="Feature", geometry=contorno(urb, 0.0002), properties=dict(nombre="Núcleo urbano"))])
+    write_fc("periurbano.geojson", [dict(type="Feature", geometry=contorno(peri, 0.0004), properties=dict(nombre="Periurbano"))])
+    write_fc("rural.geojson", [dict(type="Feature", geometry=contorno(rur, 0.0003), properties=dict(nombre="Rural"))])
 
     feats = []
     for i, r in urb.iterrows():
